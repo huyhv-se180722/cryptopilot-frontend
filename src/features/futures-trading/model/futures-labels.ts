@@ -1,4 +1,5 @@
 import type { Copy } from '../../../i18n/locales/en';
+import { groupThousands, trimDecimal } from '../../../utils/decimal-format';
 
 type FuturesCopy = Copy['futures'];
 
@@ -26,4 +27,13 @@ export function closeReasonLabel(f: FuturesCopy, reason: string): string {
     SYSTEM: f.reasonSystem,
   };
   return labels[reason] ?? reason;
+}
+
+/**
+ * A position's size as the screens write it: no sign (the side says the
+ * direction), no trailing zeros of the server's 12 decimals, thousands
+ * grouped ("-0.070000000000" → "0.07").
+ */
+export function positionSizeText(positionAmt: string): string {
+  return groupThousands(trimDecimal(positionAmt.replace('-', ''), 0));
 }

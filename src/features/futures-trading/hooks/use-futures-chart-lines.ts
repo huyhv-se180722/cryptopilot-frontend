@@ -13,6 +13,7 @@ import {
   useFuturesOpenOrders,
 } from './use-futures';
 import { futuresErrorText } from '../model/futures-errors';
+import { positionSizeText } from '../model/futures-labels';
 
 const isZero = (value: string | null) => !value || /^0(\.0+)?$/.test(value);
 
@@ -39,7 +40,7 @@ export function useFuturesChartLines(
     for (const position of positions ?? []) {
       if (position.symbol !== pair.symbol) continue;
       const long = !position.positionAmt.startsWith('-');
-      const size = groupThousands(position.positionAmt.replace('-', ''));
+      const size = positionSizeText(position.positionAmt);
       out.push({
         id: 'entry-' + position.positionSide,
         price: position.entryPrice,
