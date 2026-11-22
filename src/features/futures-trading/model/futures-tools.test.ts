@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FuturesIncome, FuturesOrder } from '../../../types/futures';
 import { checkInputs, requestOf, type Inputs } from './futures-calculator';
 import { isAmendable } from './futures-form';
+import { positionSizeText } from './futures-labels';
 import { daysBefore, sumIncome } from './futures-pnl';
 
 const inputs = (change: Partial<Inputs> = {}): Inputs => ({
@@ -175,5 +176,13 @@ describe('Futures PnL of a period', () => {
   it('starts the period the given days before now', () => {
     const now = Date.parse('2026-11-04T12:00:00Z');
     expect(daysBefore(now, 7)).toBe('2026-10-28T12:00:00.000Z');
+  });
+});
+
+describe('positionSizeText (TR-F4)', () => {
+  it('writes a position size without its sign and trailing zeros', () => {
+    expect(positionSizeText('0.070000000000')).toBe('0.07');
+    expect(positionSizeText('-1250.500000000000')).toBe('1,250.5');
+    expect(positionSizeText('3.000000000000')).toBe('3');
   });
 });
