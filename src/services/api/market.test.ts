@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createHttpClient } from './http-client';
 import { createHttpMarketService, createPendingMarketService } from './market';
 import {
+  decodeDepth,
   decodeKline,
   decodeOverview,
   decodePairPage,
@@ -325,7 +326,57 @@ describe('HTTP market adapter', () => {
     });
     expect(urls[0]?.pathname).toBe('/api/v1/market/futures/BTCUSDT/metrics');
     expect(urls[0]?.searchParams.get('from')).toBe('2026-10-02T02:15:30.000Z');
-    expect(headers[0]?.get('Authorization')).toBeNull();
+    // FUTURES_ANALYSIS only (D-60): the backend refuses a call without a token.
+    expect(headers[0]?.get('Authorization')).toBe('Bearer token-1');
+  });
+
+  it('reads a book with no current depth as empty, not as a failure', () => {
+    expect(
+      decodeDepth({
+        market: 'SPOT',
+        symbol: 'ETHUSDT',
+        lastUpdateId: null,
+        receivedAt: null,
+        bids: [],
+        asks: [],
+      }),
+    ).toEqual({
+      market: 'spot',
+      symbol: 'ETHUSDT',
+      lastUpdateId: null,
+      receivedAt: null,
+      bids: [],
+      asks: [],
+    });
+  });
+
+  it('reads the open interest of the stats with the caller token (D-60)', async () => {
+    const stats = (openInterest: unknown) => ({
+      symbol: 'BTCUSDT',
+      serverTime: '2026-10-02T02:21:00Z',
+      price: null,
+      openInterest,
+      longShortRatio: null,
+      lastFundingSettlement: null,
+    });
+    const replies = [
+      stats({
+        time: '2026-10-02T02:20:00Z',
+        openInterest: '80911.004',
+        openInterestValue: '5097393252.00',
+      }),
+      // A plan without FUTURES_ANALYSIS gets the block as null.
+      stats(null),
+    ];
+    const { market, urls, headers } = setup(() => json(200, replies.shift()));
+    expect(await market.getFuturesOpenInterest('BTCUSDT')).toEqual({
+      time: '2026-10-02T02:20:00Z',
+      openInterest: '80911.004',
+      openInterestValue: '5097393252.00',
+    });
+    expect(await market.getFuturesOpenInterest('BTCUSDT')).toBeNull();
+    expect(urls[0]?.pathname).toBe('/api/v1/market/futures/BTCUSDT/stats');
+    expect(headers[0]?.get('Authorization')).toBe('Bearer token-1');
   });
 
   it('rejects a metrics point without its value', async () => {

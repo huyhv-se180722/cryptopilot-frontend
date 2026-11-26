@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { GripVertical, Maximize2, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import {
   CandlestickSeries,
   HistogramSeries,
@@ -16,7 +17,6 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts';
 import { ErrorState } from '../../../components/feedback/States';
-import { SegmentedControl } from '../../../components/ui/SegmentedControl';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { useCopy, useLocale } from '../../../hooks/use-copy';
 import { formatCopy } from '../../../i18n/copy';
@@ -24,11 +24,13 @@ import { errorText } from '../../../i18n/messages';
 import type {
   Candle,
   CandleTimeframe,
+  ChartTimeframe,
   Decimal,
   MarketType,
 } from '../../../types/domain';
 import { classNames } from '../../../utils/class-names';
 import { decimalPlaces } from '../../../utils/decimal-format';
+import { add, subtract, toStep } from '../../../utils/decimal-math';
 import {
   CHART_ITEMS,
   useChartPreferences,
@@ -49,6 +51,12 @@ import {
   type ChartTone,
 } from './chart-markers';
 import { labelsShown } from './chart-labels';
+import { TimeframePicker } from './TimeframePicker';
+import { ChartLayoutMenu } from '../drawing/components/ChartLayoutMenu';
+import { DrawingFloatingBar } from '../drawing/components/DrawingFloatingBar';
+import { DrawingTextDialog } from '../drawing/components/DrawingTextDialog';
+import { DrawingToolbar } from '../drawing/components/DrawingToolbar';
+import { useDrawingLayer } from '../drawing/use-drawing-layer';
 
 export type { ChartMarker } from './chart-markers';
 
@@ -124,6 +132,20 @@ export interface ChartPriceLine {
    * exchange charts do), instead of beside the axis.
    */
   action?: ChartLineAction;
+  /**
+   * The line may be dragged to a new price (TR-F5, as the exchange charts
+   * move an order): its chip is the handle. Dropped, the price on the
+   * pair's tick is handed to `onDrop`; the line stays where it was until
+   * the caller's data moves it. From the keyboard, the handle's arrows
+   * move it a tick, Enter drops it there and Escape puts it back.
+   */
+  drag?: ChartLineDrag;
+}
+export interface ChartLineDrag {
+  /** Accessible name and tooltip of the handle. */
+  label: string;
+  onDrop: (price: Decimal) => void;
+  disabled?: boolean;
 }
 export interface ChartLineAction {
   /** Accessible name and tooltip of the button. */
@@ -374,13 +396,16 @@ function build(
  * candles when dragged to its start, keeping the view in place. `height`
  * (a height class) fixes the drawing's height, the panels sharing it with
  * the price pane, where a screen lays the chart out beside other regions.
+ * `drawingPairId` turns on the Trader's drawing tools (D-149): the drawings
+ * of that pair are loaded, painted and edited on the price pane.
  */
-export function AnalysisChart({
+export function AnalysisChart<T extends ChartTimeframe = CandleTimeframe>({
   market,
   symbol,
   tickSize,
   timeframe,
   onTimeframeChange,
+  timeframes,
   levels,
   priceLines,
   markers,
@@ -389,12 +414,20 @@ export function AnalysisChart({
   referenceLabel,
   extendable = false,
   height,
+  drawingPairId,
+  expandTo,
 }: {
   market: MarketType;
   symbol: string;
   tickSize: string | null;
-  timeframe: CandleTimeframe;
-  onTimeframeChange: (timeframe: CandleTimeframe) => void;
+  timeframe: T;
+  onTimeframeChange: (timeframe: T) => void;
+  /**
+   * The timeframes offered; the four stored ones (BR-08) by default. A
+   * longer list (the trading chart's sixteen, TR-35) shows the common ones
+   * as buttons and the rest in a list beside them, as an exchange does.
+   */
+  timeframes?: readonly T[];
   levels?: PriceLevels;
   priceLines?: readonly ChartPriceLine[];
   markers?: readonly ChartMarker[];
@@ -408,6 +441,9 @@ export function AnalysisChart({
   referenceLabel?: string;
   extendable?: boolean;
   height?: string;
+  drawingPairId?: string;
+  /** The Chart screen of the pair, linked from the header. */
+  expandTo?: string;
 }) {
   const copy = useCopy();
   const locale = useLocale();
@@ -430,6 +466,7 @@ export function AnalysisChart({
   const places = decimalPlaces(tickSize);
   // Local time on intraday charts, UTC on daily ones (chart-time.ts).
   const offset = chartOffsetSeconds(timeframe);
+  const seconds = timeframe === '1s';
   const time = useCallback(
     (candle: Candle) => chartTime(candle.openTime, offset),
     [offset],
@@ -481,9 +518,48 @@ export function AnalysisChart({
     .map((marker) => [marker.id, marker.time, marker.direction].join(':'))
     .join('|');
   const latestMarkers = useRef(markers ?? []);
-  const hasActions = lines.some((line) => line.action);
+  const hasActions = lines.some((line) => line.action || line.drag);
+  /** The line being moved and where to: drawn there until dropped. */
+  const dragging = useRef<{ id: string; price: Decimal } | null>(null);
+  const [draggingPrice, setDraggingPrice] = useState<{
+    id: string;
+    price: Decimal;
+  } | null>(null);
+  const tick =
+    tickSize ?? (places === 0 ? '1' : '0.' + '0'.repeat(places - 1) + '1');
+  const moveTo = (next: { id: string; price: Decimal } | null) => {
+    dragging.current = next;
+    setDraggingPrice(next);
+  };
+  const pointer = useRef<{ id: string; startY: number; moved: boolean } | null>(
+    null,
+  );
+  const priceAt = (clientY: number): Decimal | null => {
+    const candles = priceSeries.current;
+    const box = container.current?.getBoundingClientRect();
+    if (!candles || !box) return null;
+    const value = candles.coordinateToPrice(clientY - box.top);
+    if (value === null || !Number.isFinite(value) || value <= 0) return null;
+    return toStep(String(value), tick, 'half-up');
+  };
   const hasYielding = lines.some((line) => line.yields);
   const [anchors, setAnchors] = useState<readonly Anchor[]>([]);
+  const bars = useMemo(
+    () =>
+      series.forming ? [...series.candles, series.forming] : series.candles,
+    [series.candles, series.forming],
+  );
+  const layer = useDrawingLayer({
+    pairId: drawingPairId,
+    bars,
+    timeframe,
+    offset,
+    // Without a tick size, enough decimals for the smallest prices.
+    places: tickSize === null ? 8 : places,
+  });
+  const drawingsOn = Boolean(drawingPairId) && layer.status === 'success';
+  const { attach } = layer;
+  const detachLayer = useRef<(() => void) | null>(null);
 
   // Declared before the rebuild so a rebuild writes the newest data.
   useEffect(() => {
@@ -498,6 +574,8 @@ export function AnalysisChart({
   useEffect(() => {
     if (!ready || !container.current) return;
     const chart = createChart(container.current, chartOptions(locale));
+    // A 1s chart names its seconds on the time axis (TR-35).
+    if (seconds) chart.applyOptions({ timeScale: { secondsVisible: true } });
     const built = build(chart, toggles, places, time);
     write.current = built.write;
     updateForming.current = built.updateForming;
@@ -521,6 +599,9 @@ export function AnalysisChart({
       scale.subscribeVisibleLogicalRangeChange(onRange);
     } else scale.fitContent();
     return () => {
+      // The drawing layer leaves before the chart it is attached to.
+      detachLayer.current?.();
+      detachLayer.current = null;
       if (extendable) scale.unsubscribeVisibleLogicalRangeChange(onRange);
       write.current = null;
       updateForming.current = null;
@@ -533,7 +614,7 @@ export function AnalysisChart({
       chart.remove();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `toggles` is read through `togglesKey`.
-  }, [ready, togglesKey, places, theme, extendable, time, locale]);
+  }, [ready, togglesKey, places, theme, extendable, time, locale, seconds]);
 
   // D-159: the reference bars after the exchange's last one, apart from it.
   const lastOwn = series.forming?.openTime ?? series.candles.at(-1)?.openTime;
@@ -580,6 +661,30 @@ export function AnalysisChart({
     time,
     locale,
     extendable,
+  ]);
+
+  // The drawing layer goes on each chart built once the drawings are loaded:
+  // after every rebuild, so these keys include every key of the rebuild.
+  useEffect(() => {
+    const chart = chartApi.current;
+    const candles = priceSeries.current;
+    if (!drawingsOn || !chart || !candles || !container.current) return;
+    detachLayer.current = attach(chart, candles, container.current);
+    return () => {
+      detachLayer.current?.();
+      detachLayer.current = null;
+    };
+  }, [
+    drawingsOn,
+    attach,
+    ready,
+    togglesKey,
+    places,
+    theme,
+    extendable,
+    time,
+    locale,
+    seconds,
   ]);
 
   // Lines change often (orders, levels): redraw them on the same series.
@@ -631,9 +736,23 @@ export function AnalysisChart({
       const next: Anchor[] = [];
       if (chart && candles) {
         const height = chart.panes()[0]?.getHeight() ?? 0;
+        latestLines.current.forEach((line, index) => {
+          if (!line.drag) return;
+          // The dragged line follows the handle; put back once dropped.
+          const at = Number(
+            dragging.current?.id === line.id
+              ? dragging.current.price
+              : line.price,
+          );
+          const drawn = drawnLines.current[index];
+          if (drawn && drawn.options().price !== at)
+            drawn.applyOptions({ price: at });
+        });
         for (const line of latestLines.current) {
-          if (!line.action) continue;
-          const y = candles.priceToCoordinate(Number(line.price));
+          if (!line.action && !line.drag) continue;
+          const moving =
+            dragging.current?.id === line.id ? dragging.current.price : null;
+          const y = candles.priceToCoordinate(Number(moving ?? line.price));
           if (y !== null && y >= 0 && y <= height)
             next.push({ id: line.id, y: Math.round(y) });
         }
@@ -745,11 +864,15 @@ export function AnalysisChart({
       className="rounded-xl border border-line bg-surface p-3 sm:p-4"
     >
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <SegmentedControl
+        <TimeframePicker
           label={c.timeframeLabel}
+          moreLabel={c.moreTimeframes}
           value={timeframe}
           onChange={onTimeframeChange}
-          options={TIMEFRAMES.map((value) => ({ value, label: value }))}
+          options={
+            timeframes ??
+            (TIMEFRAMES as readonly ChartTimeframe[] as readonly T[])
+          }
         />
         <div
           role="group"
@@ -797,6 +920,7 @@ export function AnalysisChart({
             {referenceLabel}
           </span>
         )}
+        {drawingsOn && <ChartLayoutMenu layer={layer} symbol={symbol} />}
         {series.loadingOlder && (
           <span role="status" className="text-xs text-muted">
             {c.loadingOlder}
@@ -813,6 +937,16 @@ export function AnalysisChart({
             </span>
           )}
           <span>{formatCopy(c.timeZone, { zone: zoneLabel(offset) })}</span>
+          {expandTo && (
+            <Link
+              to={expandTo}
+              aria-label={c.openInChart}
+              title={c.openInChart}
+              className="inline-flex size-7 items-center justify-center rounded-md border border-line text-muted hover:bg-raised hover:text-fg-2"
+            >
+              <Maximize2 size={14} aria-hidden="true" />
+            </Link>
+          )}
         </span>
       </div>
       {series.status === 'loading' ? (
@@ -827,49 +961,152 @@ export function AnalysisChart({
           {c.empty}
         </p>
       ) : (
-        <>
-          <div className="relative">
-            <div
-              ref={container}
-              role="img"
-              aria-label={formatCopy(c.chartLabel, {
-                symbol,
-                timeframe,
-                count: series.candles.length,
-              })}
-              className={classNames('w-full', heightClass)}
-            />
-            {(hasActions ? anchors : []).map((anchor) => {
-              const line = lines.find((each) => each.id === anchor.id);
-              const action = line?.action;
-              return line && action ? (
-                <div
-                  key={anchor.id}
-                  style={{ top: anchor.y }}
-                  className={classNames(
-                    'absolute left-2 z-10 inline-flex -translate-y-1/2 items-center gap-1 rounded border bg-surface pl-1.5 font-mono text-xs leading-none',
-                    CHIP_TONES[line.tone],
-                  )}
-                >
-                  <span className="py-1">{line.label}</span>
-                  <button
-                    type="button"
-                    aria-label={action.label}
-                    title={action.label}
-                    disabled={action.disabled}
-                    onClick={action.onSelect}
-                    className="inline-flex h-5 w-5 items-center justify-center border-l border-inherit text-muted hover:text-fg disabled:opacity-50 pointer-coarse:h-8 pointer-coarse:w-8"
+        <div className="flex gap-2">
+          {drawingsOn && <DrawingToolbar layer={layer} symbol={symbol} />}
+          <div className="min-w-0 flex-1">
+            <div className="relative">
+              <div
+                ref={container}
+                role="img"
+                aria-label={formatCopy(c.chartLabel, {
+                  symbol,
+                  timeframe,
+                  count: series.candles.length,
+                })}
+                className={classNames('w-full', heightClass)}
+              />
+              {(hasActions ? anchors : []).map((anchor) => {
+                const line = lines.find((each) => each.id === anchor.id);
+                const action = line?.action;
+                const drag = line?.drag;
+                const moving =
+                  draggingPrice?.id === anchor.id ? draggingPrice.price : null;
+                const drop = () => {
+                  const next = dragging.current;
+                  moveTo(null);
+                  if (drag && line && next && next.price !== line.price)
+                    drag.onDrop(next.price);
+                };
+                return line && (action || drag) ? (
+                  <div
+                    key={anchor.id}
+                    style={{ top: anchor.y }}
+                    className={classNames(
+                      'absolute left-2 z-10 inline-flex -translate-y-1/2 items-center gap-1 rounded border bg-surface font-mono text-xs leading-none',
+                      drag ? '' : 'pl-1.5',
+                      moving ? 'ring-1 ring-primary' : '',
+                      CHIP_TONES[line.tone],
+                    )}
                   >
-                    <X size={12} aria-hidden="true" />
-                  </button>
-                </div>
-              ) : null;
-            })}
+                    {drag ? (
+                      <button
+                        type="button"
+                        aria-label={drag.label}
+                        title={drag.label}
+                        disabled={drag.disabled}
+                        data-testid={'chart-line-drag-' + line.id}
+                        className="inline-flex cursor-ns-resize touch-none items-center gap-0.5 py-1 pr-0.5 pl-1 disabled:cursor-not-allowed disabled:opacity-50"
+                        onPointerDown={(event) => {
+                          event.currentTarget.setPointerCapture?.(
+                            event.pointerId,
+                          );
+                          pointer.current = {
+                            id: line.id,
+                            startY: event.clientY,
+                            moved: false,
+                          };
+                        }}
+                        onPointerMove={(event) => {
+                          const held = pointer.current;
+                          if (!held || held.id !== line.id) return;
+                          if (
+                            !held.moved &&
+                            Math.abs(event.clientY - held.startY) < 3
+                          )
+                            return;
+                          held.moved = true;
+                          const price = priceAt(event.clientY);
+                          if (price) moveTo({ id: line.id, price });
+                        }}
+                        onPointerUp={() => {
+                          const held = pointer.current;
+                          pointer.current = null;
+                          if (held?.moved) drop();
+                        }}
+                        onPointerCancel={() => {
+                          pointer.current = null;
+                          moveTo(null);
+                        }}
+                        onKeyDown={(event) => {
+                          if (
+                            event.key === 'ArrowUp' ||
+                            event.key === 'ArrowDown'
+                          ) {
+                            event.preventDefault();
+                            const from = dragging.current?.price ?? line.price;
+                            const next =
+                              event.key === 'ArrowUp'
+                                ? add(from, tick)
+                                : subtract(from, tick);
+                            if (Number(next) > 0)
+                              moveTo({
+                                id: line.id,
+                                price: toStep(next, tick, 'half-up'),
+                              });
+                          } else if (
+                            event.key === 'Enter' &&
+                            dragging.current
+                          ) {
+                            event.preventDefault();
+                            drop();
+                          } else if (event.key === 'Escape') {
+                            moveTo(null);
+                          }
+                        }}
+                        onBlur={() => {
+                          if (!pointer.current) moveTo(null);
+                        }}
+                      >
+                        <GripVertical size={11} aria-hidden="true" />
+                        <span>
+                          {moving
+                            ? formatCopy(c.dragTo, { price: moving })
+                            : line.label}
+                        </span>
+                      </button>
+                    ) : (
+                      <span className="py-1">{line.label}</span>
+                    )}
+                    {action && (
+                      <button
+                        type="button"
+                        aria-label={action.label}
+                        title={action.label}
+                        disabled={action.disabled}
+                        onClick={action.onSelect}
+                        className="inline-flex h-5 w-5 items-center justify-center border-l border-inherit text-muted hover:text-fg disabled:opacity-50 pointer-coarse:h-8 pointer-coarse:w-8"
+                      >
+                        <X size={12} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                ) : null;
+              })}
+              {drawingsOn && layer.selected && (
+                <DrawingFloatingBar layer={layer} drawing={layer.selected} />
+              )}
+            </div>
+            {series.candles.length < 200 && toggles.ema200 && (
+              <p className="mt-2 text-xs text-muted-dim">{c.insufficient}</p>
+            )}
           </div>
-          {series.candles.length < 200 && toggles.ema200 && (
-            <p className="mt-2 text-xs text-muted-dim">{c.insufficient}</p>
-          )}
-        </>
+        </div>
+      )}
+      {layer.textDraft && (
+        <DrawingTextDialog
+          onSubmit={layer.submitText}
+          onCancel={layer.cancelText}
+        />
       )}
     </section>
   );

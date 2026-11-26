@@ -131,8 +131,10 @@ async function open(
   let overview: ((value: MarketOverview) => void) | null = null;
   const market: MarketService = {
     listPairs: vi.fn(async () => PAIRS),
+    getChartCandles: vi.fn(async () => ({ candles: [], forming: null })),
     getCandles: vi.fn(async () => []),
     getCoinMarket: vi.fn(),
+    getFuturesOpenInterest: vi.fn(async () => null),
     getFuturesMetrics: vi.fn(),
     getTicker: vi.fn(async () => null),
   };

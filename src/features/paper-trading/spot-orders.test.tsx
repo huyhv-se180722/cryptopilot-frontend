@@ -92,9 +92,11 @@ async function open(path = '/trade/spot/BTCUSDT', pairs = PAIRS) {
   const prices: Record<string, string> = { BTCUSDT: '60000', ETHUSDT: '2500' };
   const market: MarketService = {
     listPairs: vi.fn(async () => pairs),
+    getChartCandles: vi.fn(async () => ({ candles: [], forming: null })),
     getCandles: vi.fn(async () => []),
     getCoinMarket: vi.fn(),
     getFuturesMetrics: vi.fn(),
+    getFuturesOpenInterest: vi.fn(async () => null),
     getTicker: vi.fn(async (_m, symbol) =>
       ticker(symbol, prices[symbol] ?? '1'),
     ),
@@ -155,6 +157,7 @@ const field = (form: HTMLElement, name: RegExp) =>
 describe('Spot demo orders (TR-F3)', () => {
   it('places a LIMIT buy that waits, lists it and locks its funds', async () => {
     const { form, user } = await open();
+    await user.clear(field(form, /^Price/));
     await user.type(field(form, /^Price/), '59000');
     await user.type(field(form, /Amount/), '0.01');
     expect((field(form, /Total/) as HTMLInputElement).value).toBe('590.00');
@@ -177,6 +180,7 @@ describe('Spot demo orders (TR-F3)', () => {
   it('groups the price by thousands and takes a comma typed as grouping', async () => {
     const { form, user } = await open();
     const price = field(form, /^Price/) as HTMLInputElement;
+    await user.clear(price);
     await user.type(price, '59000');
     expect(price.value).toBe('59,000');
     await user.clear(price);
@@ -193,6 +197,7 @@ describe('Spot demo orders (TR-F3)', () => {
 
   it('reads an amount typed with a decimal comma ("0,5") as 0.5', async () => {
     const { form, user } = await open();
+    await user.clear(field(form, /^Price/));
     await user.type(field(form, /^Price/), '1000');
     await user.type(field(form, /Amount/), '0,5');
     expect((field(form, /Total/) as HTMLInputElement).value).toBe('500.00');
@@ -201,7 +206,9 @@ describe('Spot demo orders (TR-F3)', () => {
   it('checks the order before sending it', async () => {
     const { form, user } = await open();
     await user.click(within(form).getByRole('button', { name: 'Buy BTC' }));
-    expect(within(form).getAllByText('Enter a value.')).toHaveLength(2);
+    // The price starts at the last price (F6), so only the amount is missing.
+    expect(within(form).getAllByText('Enter a value.')).toHaveLength(1);
+    await user.clear(field(form, /^Price/));
     await user.type(field(form, /^Price/), '60000');
     await user.type(field(form, /Amount/), '1');
     expect(
@@ -233,6 +240,7 @@ describe('Spot demo orders (TR-F3)', () => {
 
   it('fills the amount from the share slider, which follows a typed amount', async () => {
     const { form, user } = await open();
+    await user.clear(field(form, /^Price/));
     await user.type(field(form, /^Price/), '50000');
     const maxRow = () =>
       within(form)
@@ -285,6 +293,7 @@ describe('Spot demo orders (TR-F3)', () => {
       expect(field(buying, /^Stop \(/)).toBeTruthy();
       expect(field(selling, /^Stop \(/)).toBeTruthy();
       await user.click(within(form).getByRole('radio', { name: 'Limit' }));
+      await user.clear(field(selling, /^Price/));
       await user.type(field(selling, /^Price/), '70000');
       await user.type(field(selling, /Amount/), '0.05');
       expect((field(buying, /Amount/) as HTMLInputElement).value).toBe('');
@@ -300,6 +309,7 @@ describe('Spot demo orders (TR-F3)', () => {
   it('cancels an open order', async () => {
     const { form, user } = await open();
     await user.click(within(form).getByRole('radio', { name: 'Sell' }));
+    await user.clear(field(form, /^Price/));
     await user.type(field(form, /^Price/), '70000');
     await user.type(field(form, /Amount/), '0.05');
     await user.click(within(form).getByRole('button', { name: 'Sell BTC' }));
@@ -313,19 +323,46 @@ describe('Spot demo orders (TR-F3)', () => {
     );
   });
 
-  it('has no time in force or post only on the form, as on the exchange Spot panel', async () => {
-    const { form, user } = await open();
-    expect(within(form).getByRole('checkbox', { name: 'TP/SL' })).toBeTruthy();
+  it('keeps time in force and post only under Advanced, for a Limit only (TR-F3 F1)', async () => {
+    const { form, user, paperTrading } = await open();
+    const place = vi.spyOn(paperTrading, 'placeOrder');
+    const tif = within(form).getByRole('combobox', { name: 'Time in force' });
+    expect(tif.closest('details')?.open).toBe(false);
+    await user.click(within(form).getByText('Advanced'));
+    await user.selectOptions(tif, 'IOC');
+    // A LIMIT_MAKER has no time in force: Post only waits for GTC.
     expect(
-      within(form).queryByRole('combobox', { name: 'Time in force' }),
-    ).toBeNull();
-    expect(
-      within(form).queryByRole('checkbox', { name: 'Post only' }),
-    ).toBeNull();
+      (
+        within(form).getByRole('checkbox', {
+          name: 'Post only',
+        }) as HTMLInputElement
+      ).disabled,
+    ).toBe(true);
+    await user.clear(field(form, /^Price/));
+    await user.type(field(form, /^Price/), '59000');
+    await user.type(field(form, /Amount/), '0.01');
+    await user.click(within(form).getByRole('button', { name: 'Buy BTC' }));
+    await waitFor(() =>
+      expect(place.mock.calls.at(-1)?.[0]).toMatchObject({
+        type: 'LIMIT',
+        timeInForce: 'IOC',
+      }),
+    );
+    await user.selectOptions(tif, 'GTC');
+    await user.click(within(form).getByRole('checkbox', { name: 'Post only' }));
+    expect((tif as HTMLSelectElement).disabled).toBe(true);
+    await user.clear(field(form, /^Price/));
+    await user.clear(field(form, /^Price/));
+    await user.type(field(form, /^Price/), '59000');
+    await user.type(field(form, /Amount/), '0.01');
+    await user.click(within(form).getByRole('button', { name: 'Buy BTC' }));
+    await waitFor(() =>
+      expect(place.mock.calls.at(-1)?.[0]).toMatchObject({
+        type: 'LIMIT_MAKER',
+      }),
+    );
     await user.click(within(form).getByRole('radio', { name: 'Stop' }));
-    expect(
-      within(form).queryByRole('combobox', { name: 'Time in force' }),
-    ).toBeNull();
+    expect(within(form).queryByText('Advanced')).toBeNull();
   });
 
   it('shows a symbol filter refusal under its field and an open-order limit as a notice', async () => {
@@ -345,6 +382,7 @@ describe('Spot demo orders (TR-F3)', () => {
       .mockRejectedValueOnce(
         refusal(409, 'PAPER_MAX_NUM_ORDERS', ['orders', '201', '200', 'MAX']),
       );
+    await user.clear(field(form, /^Price/));
     await user.type(field(form, /^Price/), '30000');
     await user.type(field(form, /Amount/), '0.01');
     await user.click(within(form).getByRole('button', { name: 'Buy BTC' }));
@@ -424,8 +462,9 @@ describe('Spot demo orders (TR-F3)', () => {
       within(form).getByRole('combobox', { name: 'Stop order type' }),
       'OCO',
     );
-    await user.type(field(form, /^Take profit/), '62000');
-    await user.type(field(form, /^Stop \(/), '58000');
+    await user.clear(field(form, /^TP limit/));
+    await user.type(field(form, /^TP limit/), '62000');
+    await user.type(field(form, /^SL trigger/), '58000');
     await user.type(field(form, /Amount/), '0.01');
     await user.click(within(form).getByRole('button', { name: 'Sell BTC' }));
     expect(await screen.findByText('OCO placed.')).toBeTruthy();
@@ -440,6 +479,107 @@ describe('Spot demo orders (TR-F3)', () => {
     expect(openOrders.textContent).toContain('Stop loss');
   });
 
+  it('does not carry a trailing activation price over as a trigger', async () => {
+    const { form, user } = await open();
+    await user.click(within(form).getByRole('radio', { name: 'Sell' }));
+    await user.click(within(form).getByRole('radio', { name: 'Stop' }));
+    const kind = within(form).getByRole('combobox', {
+      name: 'Stop order type',
+    });
+    // A stop limit's trigger means the same as an OCO's SL trigger: kept.
+    await user.type(field(form, /^Stop/), '58000');
+    await user.selectOptions(kind, 'OCO');
+    expect((field(form, /^SL trigger/) as HTMLInputElement).value).toBe(
+      '58,000',
+    );
+    // A trailing stop's activation price is not a trigger: dropped both ways.
+    await user.selectOptions(kind, 'TRAILING');
+    await user.click(
+      within(form).getByRole('checkbox', { name: 'Activation price' }),
+    );
+    expect((field(form, /Activation/) as HTMLInputElement).value).toBe('');
+    await user.type(field(form, /Activation/), '57000');
+    await user.selectOptions(kind, 'OCO');
+    expect((field(form, /^SL trigger/) as HTMLInputElement).value).toBe('');
+    await user.selectOptions(kind, 'TRAILING');
+    expect(
+      (
+        within(form).getByRole('checkbox', {
+          name: 'Activation price',
+        }) as HTMLInputElement
+      ).checked,
+    ).toBe(false);
+  });
+
+  it('lays out the trailing stop and the OCO as the exchange does (F3, F6)', async () => {
+    const { form, user, paperTrading } = await open();
+    const place = vi.spyOn(paperTrading, 'placeOrder');
+    const placeList = vi.spyOn(paperTrading, 'placeOrderList');
+    await user.click(within(form).getByRole('radio', { name: 'Sell' }));
+    await user.click(within(form).getByRole('radio', { name: 'Stop' }));
+    const kind = within(form).getByRole('combobox', {
+      name: 'Stop order type',
+    });
+    await user.selectOptions(kind, 'TRAILING');
+    // The quick deltas, a Market toggle beside the limit, and the
+    // activation price only once ticked.
+    await user.click(within(form).getByRole('button', { name: '2%' }));
+    expect((field(form, /Trailing delta/) as HTMLInputElement).value).toBe('2');
+    expect(
+      within(form).queryByRole('textbox', { name: /Activation/ }),
+    ).toBeNull();
+    await user.click(
+      within(form).getByRole('checkbox', { name: 'Activation price' }),
+    );
+    expect(field(form, /Activation/)).toBeTruthy();
+    await user.click(
+      within(form).getByRole('checkbox', { name: 'Activation price' }),
+    );
+    await user.click(within(form).getByRole('button', { name: 'Market' }));
+    await user.type(field(form, /Amount/), '0.01');
+    await user.click(within(form).getByRole('button', { name: 'Sell BTC' }));
+    await waitFor(() =>
+      expect(place).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'STOP_LOSS', trailingDelta: 200 }),
+      ),
+    );
+    expect(place.mock.calls[0]?.[0]).not.toHaveProperty('price');
+
+    // OCO: TP limit, SL trigger, SL limit, amount; the leg types under Advanced.
+    await user.selectOptions(kind, 'OCO');
+    // Closed by default, as the exchange shows only the four fields.
+    expect(
+      within(form)
+        .getByText('Advanced')
+        .closest('details')
+        ?.hasAttribute('open'),
+    ).toBe(false);
+    await user.click(within(form).getByText('Advanced'));
+    await user.selectOptions(
+      within(form).getByRole('combobox', { name: 'Type' }),
+      'TAKE_PROFIT',
+    );
+    expect(
+      within(form).queryByRole('textbox', { name: /^TP limit/ }),
+    ).toBeNull();
+    await user.type(field(form, /^TP trigger/), '62000');
+    await user.type(field(form, /^SL trigger/), '58000');
+    await user.clear(field(form, /Amount/));
+    await user.type(field(form, /Amount/), '0.01');
+    await user.click(within(form).getByRole('button', { name: 'Sell BTC' }));
+    await waitFor(() =>
+      expect(placeList).toHaveBeenCalledWith(
+        expect.objectContaining({
+          oco: expect.objectContaining({
+            takeProfitType: 'TAKE_PROFIT',
+            takeProfitStopPrice: '62000.00',
+            stopPrice: '58000.00',
+          }),
+        }),
+      ),
+    );
+  });
+
   it('sends an OCO again after a timeout with the same list key (Q-70)', async () => {
     const { form, user, paperTrading } = await open();
     const placeList = vi
@@ -451,8 +591,9 @@ describe('Spot demo orders (TR-F3)', () => {
       within(form).getByRole('combobox', { name: 'Stop order type' }),
       'OCO',
     );
-    await user.type(field(form, /^Take profit/), '62000');
-    await user.type(field(form, /^Stop \(/), '58000');
+    await user.clear(field(form, /^TP limit/));
+    await user.type(field(form, /^TP limit/), '62000');
+    await user.type(field(form, /^SL trigger/), '58000');
     await user.type(field(form, /Amount/), '0.01');
     await user.click(within(form).getByRole('button', { name: 'Sell BTC' }));
     await waitFor(() => expect(placeList).toHaveBeenCalledTimes(1));
@@ -465,6 +606,7 @@ describe('Spot demo orders (TR-F3)', () => {
 
   it('places a limit with TP/SL as an OTOCO, its TP and SL pending', async () => {
     const { form, user } = await open();
+    await user.clear(field(form, /^Price/));
     await user.type(field(form, /^Price/), '59000');
     await user.type(field(form, /Amount/), '0.01');
     await user.click(within(form).getByRole('checkbox', { name: 'TP/SL' }));
@@ -492,6 +634,7 @@ describe('Spot demo orders (TR-F3)', () => {
 
   it('trades a pair off the watchlist by its market list id (FEQ-01)', async () => {
     const { form, user } = await open('/trade/spot/ETHUSDT');
+    await user.clear(field(form, /^Price/));
     await user.type(field(form, /^Price/), '2400');
     await user.type(field(form, /Amount/), '0.1');
     await user.click(within(form).getByRole('button', { name: 'Buy ETH' }));

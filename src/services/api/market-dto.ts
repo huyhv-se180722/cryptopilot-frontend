@@ -28,6 +28,7 @@ import {
   record,
   text,
 } from './decode';
+import type { ChartCandlesPage } from './contracts';
 
 /**
  * Decoders for the `/market/**` responses and the overview topic
@@ -86,6 +87,25 @@ export function decodeCandles(body: unknown): readonly Candle[] {
   return list(value.candles, 'candles').map((item, index) =>
     decodeCandle(item, 'candles[' + index + ']'),
   );
+}
+
+/**
+ * `ChartCandlesResponse` (TR-35, backend PR #113): closed candles oldest
+ * first, the last one possibly forming (`closed: false`, latest page only).
+ */
+export function decodeChartCandles(body: unknown): ChartCandlesPage {
+  const value = record(body);
+  const items = list(value.candles, 'candles');
+  const candles: Candle[] = [];
+  let forming: Candle | null = null;
+  items.forEach((item, index) => {
+    const name = 'candles[' + index + ']';
+    const candle = decodeCandle(item, name);
+    const closed = record(item, name).closed;
+    if (closed === false && index === items.length - 1) forming = candle;
+    else candles.push(candle);
+  });
+  return { candles, forming };
 }
 
 const TIMEFRAMES: readonly CandleTimeframe[] = ['15m', '1h', '4h', '1d'];
@@ -197,6 +217,16 @@ export function decodeFuturesStats(body: unknown): MarketTicker | null {
   };
 }
 
+/** The open interest block of `GET /market/futures/{symbol}/stats`, or null. */
+export function decodeFuturesOpenInterest(
+  body: unknown,
+): OpenInterestPoint | null {
+  const value = record(body);
+  return value.openInterest === null || value.openInterest === undefined
+    ? null
+    : openInterestPoint(value.openInterest);
+}
+
 function openInterestPoint(value: unknown): OpenInterestPoint {
   const point = record(value, 'openInterest');
   return {
@@ -272,8 +302,8 @@ function decodeLevel(item: unknown, index: number): OrderBookLevel {
 
 /**
  * `DepthResponse` (TR-03): `GET /market/{market}/{symbol}/depth` and
- * `/topic/depth.*`. Empty sides and no `lastUpdateId` when no current
- * depth is held.
+ * `/topic/depth.*`. Empty sides, and no `lastUpdateId` nor `receivedAt`,
+ * when no current depth is held.
  */
 export function decodeDepth(body: unknown): OrderBook {
   const value = record(body, 'depth');
@@ -284,7 +314,10 @@ export function decodeDepth(body: unknown): OrderBook {
       value.lastUpdateId === null || value.lastUpdateId === undefined
         ? null
         : integer(value.lastUpdateId, 'lastUpdateId'),
-    receivedAt: instant(value.receivedAt, 'receivedAt'),
+    receivedAt:
+      value.receivedAt === null || value.receivedAt === undefined
+        ? null
+        : instant(value.receivedAt, 'receivedAt'),
     bids: list(value.bids, 'bids').map(decodeLevel),
     asks: list(value.asks, 'asks').map(decodeLevel),
   };

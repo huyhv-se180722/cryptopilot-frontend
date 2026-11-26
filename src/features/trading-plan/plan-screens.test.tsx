@@ -248,6 +248,7 @@ const fakeMarket = (): MarketService => ({
   listPairs: vi.fn(async (market: MarketType) =>
     market === 'spot' ? [btc('spot'), eth] : [btc('futures')],
   ),
+  getChartCandles: vi.fn(async () => ({ candles: [], forming: null })),
   getCandles: vi.fn(async () =>
     [0, 1, 2].map((i) => ({
       openTime: new Date(Date.UTC(2026, 9, 9, i)).toISOString(),
@@ -261,6 +262,7 @@ const fakeMarket = (): MarketService => ({
   ),
   getCoinMarket: vi.fn(),
   getFuturesMetrics: vi.fn(),
+  getFuturesOpenInterest: vi.fn(async () => null),
   getTicker: vi.fn(async () => null),
 });
 
@@ -464,7 +466,7 @@ describe('SCR-18 plan detail (T-041)', () => {
   it('T-142: sums the plan up in its card: price ladder and four figures', async () => {
     await open('/plans/' + PLAN.id);
     const card = within(
-      await screen.findByRole('region', { name: 'BTC/USDT Plan 0000a1b2' }),
+      await screen.findByRole('region', { name: 'BTC/USDT Trading plan' }),
     );
     expect(
       card.getByRole('img', {
@@ -513,7 +515,7 @@ describe('SCR-18 plan detail (T-041)', () => {
     expect(
       await screen.findByRole('heading', {
         level: 1,
-        name: 'BTC/USDT Plan 0000a1b2',
+        name: 'BTC/USDT Trading plan',
       }),
     ).toBeTruthy();
     // The chart of the plan's market carries its lines (FEQ-01 gives the pair).
@@ -1549,7 +1551,7 @@ describe('SCR-17 edit a draft plan (T-040)', () => {
     expect(
       await screen.findByRole('heading', {
         level: 1,
-        name: 'BTC/USDT Plan 0000a1b2',
+        name: 'BTC/USDT Trading plan',
       }),
     ).toBeTruthy();
   });

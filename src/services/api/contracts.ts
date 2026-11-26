@@ -79,6 +79,7 @@ import type {
   PerformanceSummary,
   Candle,
   CandleTimeframe,
+  ChartTimeframe,
   FuturesMetrics,
   ISODateTime,
   KlineUpdate,
@@ -94,7 +95,11 @@ import type {
   PaperEquity,
   SpotPnl,
   PaperFill,
+  Decimal,
+  PaperHistoryExport,
   PaperHistoryQuery,
+  PaperPnlAnalysis,
+  PaperReplacedOrder,
   PaperLedgerEntry,
   PaperLedgerQuery,
   PaperOrder,
@@ -150,6 +155,7 @@ import type {
   SystemSetting,
   TokenMention,
   CommunityProfileUpdate,
+  OpenInterestPoint,
 } from '../../types/domain';
 
 /** UI-facing contracts only. Pagination and transport DTOs need backend agreement. */
@@ -174,6 +180,22 @@ export interface CandlesRequest {
   before?: ISODateTime;
   signal?: AbortSignal;
 }
+/** A page of the trading chart (`/market/{market}/{symbol}/chart-candles`, TR-35). */
+export interface ChartCandlesRequest {
+  market: MarketType;
+  symbol: string;
+  timeframe: ChartTimeframe;
+  limit: number;
+  /** Only candles opened before this instant (the backend's `to`). */
+  before?: ISODateTime;
+  signal?: AbortSignal;
+}
+export interface ChartCandlesPage {
+  /** Closed candles, oldest first. */
+  candles: readonly Candle[];
+  /** The exchange's forming candle, on the latest page only. */
+  forming: Candle | null;
+}
 /** Public market data (`/market/**`, SRS 3.3.1); no token needed. */
 export interface MarketService {
   /** The market list of coins and the whole market's figures (SCR-09). */
@@ -186,6 +208,12 @@ export interface MarketService {
   /** Closed candles, oldest first. */
   getCandles(request: CandlesRequest): Promise<readonly Candle[]>;
   /**
+   * The trading chart at any of its sixteen timeframes (TR-35): stored
+   * ones from the database, the others from the exchange. 503 while the
+   * exchange cannot be read.
+   */
+  getChartCandles(request: ChartCandlesRequest): Promise<ChartCandlesPage>;
+  /**
    * Stored ticker snapshot (up to about a minute old) for the Delayed
    * fallback (CR-09); null until the backend has one.
    */
@@ -194,6 +222,14 @@ export interface MarketService {
     symbol: string,
     signal?: AbortSignal,
   ): Promise<MarketTicker | null>;
+  /**
+   * The latest stored open interest of a Futures pair (NSF-04), from the
+   * pair's stats; null without a reading or without FUTURES_ANALYSIS (D-60).
+   */
+  getFuturesOpenInterest(
+    symbol: string,
+    signal?: AbortSignal,
+  ): Promise<OpenInterestPoint | null>;
   /**
    * Open interest, long/short ratio and settled funding series of a
    * Futures pair from `from` to now (at most 7 days; SRS 3.3.3).
@@ -399,11 +435,34 @@ export interface PaperTradingService {
     query: PaperHistoryQuery,
     signal?: AbortSignal,
   ): Promise<PaperPage<PaperOrder>>;
-  /** Trade history (every fill), newest first. */
+  /** Trade history (every fill), newest first; of one order with `orderId` (B5). */
   fills(
     query: PaperHistoryQuery,
     signal?: AbortSignal,
   ): Promise<PaperPage<PaperFill>>;
+  /**
+   * B4: cancels a working LIMIT or LIMIT_MAKER order outside a group and
+   * places one at the new price (and quantity; else what was left), in one
+   * transaction: a refused new order leaves the old one working.
+   */
+  replaceOrder(
+    orderId: string,
+    terms: { price: Decimal; quantity?: Decimal },
+  ): Promise<PaperReplacedOrder>;
+  /** B7: the order history of the filters as a CSV file (10,000 rows at most). */
+  exportOrders(
+    query: Omit<PaperHistoryQuery, 'page' | 'pageSize'>,
+  ): Promise<PaperHistoryExport>;
+  /** B7: the trade history of the filters as a CSV file (10,000 rows at most). */
+  exportFills(
+    query: Omit<PaperHistoryQuery, 'page' | 'pageSize'>,
+  ): Promise<PaperHistoryExport>;
+  /** TR-28: the period's daily PnL, deepest fall and closed trades; both wallets when `market` is null. */
+  pnlAnalysis(
+    market: 'SPOT' | 'FUTURES' | null,
+    days: 7 | 30 | 90,
+    signal?: AbortSignal,
+  ): Promise<PaperPnlAnalysis>;
   /** Each Spot coin's average cost, value and unrealised PnL (TR-13). */
   spotPnl(signal?: AbortSignal): Promise<SpotPnl>;
   /** The account's worth now, today's PnL and the last `days` days (1–365). */

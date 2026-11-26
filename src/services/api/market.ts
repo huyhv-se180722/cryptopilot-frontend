@@ -4,8 +4,10 @@ import { integrationPending } from './errors';
 import type { HttpClient } from './http-client';
 import {
   decodeCandles,
+  decodeChartCandles,
   decodeCoinMarket,
   decodeFuturesMetrics,
+  decodeFuturesOpenInterest,
   decodeFuturesStats,
   decodePairPage,
   decodeSpotStats,
@@ -17,7 +19,9 @@ export function createPendingMarketService(): MarketService {
     getCoinMarket: async () => integrationPending(),
     listPairs: async () => integrationPending(),
     getCandles: async () => integrationPending(),
+    getChartCandles: async () => integrationPending(),
     getTicker: async () => integrationPending(),
+    getFuturesOpenInterest: async () => integrationPending(),
     getFuturesMetrics: async () => integrationPending(),
   };
 }
@@ -76,6 +80,15 @@ export function createHttpMarketService(http: HttpClient): MarketService {
         anonymous: true,
         ...withSignal(signal),
       }),
+    getChartCandles: ({ market, symbol, timeframe, limit, before, signal }) =>
+      http.request({
+        path:
+          `market/${market}/${encodeURIComponent(symbol)}/chart-candles?tf=${encodeURIComponent(timeframe)}&limit=${limit}` +
+          (before ? `&to=${encodeURIComponent(before)}` : ''),
+        decode: decodeChartCandles,
+        anonymous: true,
+        ...withSignal(signal),
+      }),
     getTicker: (market: MarketType, symbol, signal) =>
       http.request({
         path: `market/${market}/${encodeURIComponent(symbol)}/stats`,
@@ -83,11 +96,19 @@ export function createHttpMarketService(http: HttpClient): MarketService {
         anonymous: true,
         ...withSignal(signal),
       }),
+    // With the caller's token: the block is filled for a plan with
+    // FUTURES_ANALYSIS only (D-60).
+    getFuturesOpenInterest: (symbol, signal) =>
+      http.request({
+        path: `market/futures/${encodeURIComponent(symbol)}/stats`,
+        decode: decodeFuturesOpenInterest,
+        ...withSignal(signal),
+      }),
     getFuturesMetrics: (symbol, from, signal) =>
       http.request({
         path: `market/futures/${encodeURIComponent(symbol)}/metrics?from=${encodeURIComponent(from)}`,
+        // Signed in: the metrics are FUTURES_ANALYSIS only (D-60), refused without a token.
         decode: decodeFuturesMetrics,
-        anonymous: true,
         ...withSignal(signal),
       }),
   };
