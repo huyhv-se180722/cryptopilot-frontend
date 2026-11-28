@@ -80,6 +80,8 @@ export const vi: PartialCopy = {
       'Hồ sơ Mạo hiểm cho phép rủi ro mỗi lệnh và đòn bẩy cao hơn, có thể dẫn tới thua lỗ lớn. Tiếp tục?',
     MSG57:
       'Giao dịch trên thị trường này đang tạm dừng vì không có dữ liệu sàn. Vui lòng thử lại khi thị trường mở lại.',
+    MSG58:
+      'Cặp này đang được dùng trên tài khoản demo: hãy đóng vị thế hoặc lệnh đang mở, hoặc kết thúc plan khác trên cặp này, rồi kích hoạt lại.',
     MSG56:
       'Bài viết đang được kiểm duyệt nên không thể xóa ảnh và video. Bạn vẫn có thể sửa nội dung hoặc thêm media.',
     MSG55:
@@ -764,6 +766,8 @@ export const vi: PartialCopy = {
     provisionalHint:
       'Còn thiếu một lần tất toán funding; lãi/lỗ ròng sẽ là số cuối cùng khi có kết quả.',
     blockedHint: 'Hãy sửa plan để xử lý các cảnh báo chặn.',
+    futuresMarginNote:
+      'Kích hoạt sẽ đặt cặp này sang ký quỹ cô lập với đòn bẩy của plan trên tài khoản demo.',
     notFound: 'Không tìm thấy plan này. Có thể plan thuộc tài khoản khác.',
     createTitle: 'Plan giao dịch mới',
     createNoPairs: 'Chưa có cặp Spot nào được bật nên chưa thể tạo plan.',

@@ -887,6 +887,30 @@ describe('SCR-18 plan detail (T-041)', () => {
     );
   });
 
+  it('says MSG58 when the Futures symbol is in use on the demo account (RF-33)', async () => {
+    const service = fakePlans({
+      activate: vi
+        .fn()
+        .mockRejectedValueOnce(refusal(409, 'PLAN_SYMBOL_IN_USE', 'MSG58')),
+    });
+    await open('/plans/' + PLAN.id, service);
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Activate' }),
+    );
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'This pair is already in use on your demo account',
+    );
+  });
+
+  it('notes that activating a Futures draft sets isolated margin at its leverage (D-117)', async () => {
+    await open('/plans/' + PLAN.id);
+    expect(
+      await screen.findByText(
+        "Activating sets this pair to isolated margin at the plan's leverage on your demo account.",
+      ),
+    ).toBeTruthy();
+  });
+
   it('cancels only after the MSG20 confirmation', async () => {
     const service = await open('/plans/' + PLAN.id);
     await userEvent.click(

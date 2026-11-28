@@ -775,6 +775,9 @@ export function PlanEditor({
             <Play size={14} aria-hidden="true" />
             {p.saveActivate}
           </Button>
+          {futures && (
+            <p className="text-xs text-muted">{p.futuresMarginNote}</p>
+          )}
           {blocked && (
             <p id="plan-activate-blocked" className="text-xs text-negative">
               {messageText(copy, 'MSG18')}

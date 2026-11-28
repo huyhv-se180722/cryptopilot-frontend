@@ -408,8 +408,8 @@ export interface PlanPosition {
   /** The first 1-minute candle the current levels act on; null if never changed. */
   levelsEffectiveFrom: ISODateTime | null;
   /**
-   * The plan was applied with paper orders (RF-33): the position is closed
-   * and its levels changed on the trading screen, not here.
+   * The plan was carried out with paper orders (RF-33): the position is held
+   * on the demo account; close and level changes still work from the plan detail.
    */
   onDemoAccount: boolean;
 }

@@ -78,6 +78,8 @@ export const en = {
       '{pair} entry filled with a setup score of {scoreAtFill}, down from {scoreAtPlan} when planned.',
     MSG57:
       'Trading on this market is paused while exchange data is unavailable. Please try again once it reopens.',
+    MSG58:
+      'This pair is already in use on your demo account: close its open position or orders, or end the other plan on it, then activate again.',
     MSG56:
       'This post is under moderation review, so its images and videos cannot be removed. You can still edit the text or add media.',
   },
@@ -640,6 +642,8 @@ export const en = {
     provisionalHint:
       'A funding settlement is still missing; the net P/L is final once it arrives.',
     blockedHint: 'Resolve the blocking warnings by editing the plan.',
+    futuresMarginNote:
+      "Activating sets this pair to isolated margin at the plan's leverage on your demo account.",
     notFound: 'This plan was not found. It may belong to another account.',
     createTitle: 'New trading plan',
     createNoPairs: 'No Spot pair is enabled, so no plan can be created.',
