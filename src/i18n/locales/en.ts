@@ -3457,6 +3457,9 @@ export const en = {
     modeMineHint:
       'The assistant reads your plan (with the state of its coin) and your trading statistics.',
     noPlans: 'You have no plan to ask about yet.',
+    noPlansCreate:
+      'You have no plan yet. Create one to ask the assistant about it.',
+    createPlan: 'Create a plan',
     placeholderMine: 'Ask about your plan or your trading performance…',
     pairNeedsChoice: 'Pick a coin for the assistant to analyse.',
     mineNeedsChoice: 'Pick a plan or tick the performance to ask.',
@@ -3633,6 +3636,9 @@ export const en = {
     resultSlowTitle: 'The confirmation is taking longer than usual',
     resultSlowBody:
       'If you paid, the plan is activated as soon as the gateway confirms it. Check your payment history later.',
+    resultCancelledTitle: 'You cancelled the payment',
+    resultCancelledBody:
+      'Your plan did not change. You can choose a plan again at any time.',
     checkAgain: 'Check again',
     resultPaidTitle: 'Payment confirmed',
     resultPaidBody: '{plan} is active until {end}.',
@@ -3939,6 +3945,42 @@ export const en = {
     resumedAt: 'Reopened',
     open: 'Open',
     none: 'No incident yet.',
+  },
+  marketTestTools: {
+    title: 'Test tools (test environment only)',
+    subtitle:
+      'Price replay and stream fault switch for the BM04 tests (RF-07, RF-12). They change what every Trader on this environment sees; each action is audited. Production has none of them.',
+    replayTitle: 'Price replay',
+    replayHint:
+      'Drives a pair along a scripted price path: the exchange prices of that pair are ignored while it runs, and its last price is held until it is stopped.',
+    scenario: 'Scenario',
+    description: 'What it shows',
+    path: 'Path',
+    pathValue: '{first} → {last} in {seconds} s',
+    startReplay: 'Start replay',
+    replayStarted: 'Replay {scenario} started on {symbol}.',
+    replayStopped: '{symbol} takes the exchange prices again.',
+    noScenario: 'This environment has no replay scenario.',
+    running: 'Running replays',
+    noReplay: 'No replay running.',
+    pair: 'Pair',
+    price: 'Last price',
+    endsAt: 'Path ends',
+    stop: 'Stop',
+    stopFor: 'Stop the replay of {symbol}',
+    cutTitle: 'Stream fault switch',
+    cutHint:
+      'Cuts the exchange streams of a market; they reconnect by themselves after the outage. Past 10 s the market is reconnecting, past 30 s it is paused and shows the OKX reference prices.',
+    market: 'Market',
+    outage: 'Outage (seconds)',
+    outageHint: '0 to {max} seconds.',
+    outageInvalid: 'Enter a whole number from 0 to {max}.',
+    cut: 'Cut streams',
+    cutConfirm: 'Cut the {market} exchange streams for {seconds} s?',
+    cutDone: '{count} connection(s) cut.',
+    connectionsCut: 'Connections cut',
+    cutAt: 'Cut at',
+    reconnectFrom: 'Reconnects from',
   },
   language: {
     label: 'Language',
