@@ -155,7 +155,7 @@ describe('SCR-35 user detail (UC-42)', () => {
     expect(dialog.getByText('501/500')).toBeTruthy();
   });
 
-  it('keeps the dialog open with the MSG39 refusal', async () => {
+  it('keeps the dialog open with the MSG64 refusal', async () => {
     const service = createDevelopmentAdminUsers(async () => admin);
     await open('/admin/users/' + trader, {
       ...service,
@@ -163,7 +163,7 @@ describe('SCR-35 user detail (UC-42)', () => {
         throw new ServiceError('refused', 'HTTP_ERROR', 409, {
           status: 409,
           code: 'ACCOUNT_STATUS_TRANSITION_INVALID',
-          messageCode: 'MSG39',
+          messageCode: 'MSG64',
           messageArgs: [],
           fieldErrors: {},
         });
