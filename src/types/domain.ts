@@ -1734,6 +1734,21 @@ export interface PaperWallet {
   /** False when some balance had no price, so the estimates leave it out. */
   complete: boolean;
 }
+/** The demo wallet resets of the current paid period (D-86, Q-T5 revised). */
+export interface PaperResetQuota {
+  tier: string;
+  /** 0 on FREE. */
+  allowed: number;
+  used: number;
+  remaining: number;
+  /** The last payment for a subscription; null on FREE. */
+  periodStart: ISODateTime | null;
+}
+/** A wallet just reset to its opening grant. */
+export interface PaperWalletReset {
+  wallet: PaperWallet;
+  quota: PaperResetQuota;
+}
 export interface PaperTransfer {
   transferId: string;
   clientTransferId: string;
@@ -1942,7 +1957,9 @@ export type PaperLedgerType =
   | 'REALIZED_PNL'
   | 'FUNDING_FEE'
   | 'TRANSFER'
-  | 'LIQUIDATION_FEE';
+  | 'LIQUIDATION_FEE'
+  | 'INSURANCE_COVER'
+  | 'RESET';
 /** One change of a balance: the transaction history. */
 export interface PaperLedgerEntry {
   entryId: string;
@@ -1954,7 +1971,15 @@ export interface PaperLedgerEntry {
   /** The balance's total after it. */
   balanceAfter: Decimal;
   /** USER: the opening grant, which points at the Trader (D-117). */
-  refType: 'ORDER' | 'FILL' | 'TRANSFER' | 'USER' | null;
+  refType:
+    | 'ORDER'
+    | 'FILL'
+    | 'TRANSFER'
+    | 'USER'
+    | 'POSITION'
+    | 'FUNDING'
+    | 'RESET'
+    | null;
   refId: string | null;
   createdAt: ISODateTime;
 }

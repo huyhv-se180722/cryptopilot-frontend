@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeftRight } from 'lucide-react';
+import { ArrowLeftRight, RotateCcw } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { StatCard } from '../../components/layout/StatCard';
 import { NumericText } from '../../components/ui/NumericText';
@@ -11,6 +11,7 @@ import { formatCopy } from '../../i18n/copy';
 import { FuturesWalletSummary } from '../../features/futures-trading/components/FuturesAccountSummary';
 import { DemoTradingBanner } from '../../features/paper-trading/components/DemoTradingBanner';
 import { PaperNav } from '../../features/paper-trading/components/PaperNav';
+import { ResetWalletDialog } from '../../features/paper-trading/components/ResetWalletDialog';
 import { TransferDialog } from '../../features/paper-trading/components/TransferDialog';
 import {
   BalancesTable,
@@ -30,7 +31,9 @@ import { add } from '../../utils/decimal-math';
  * Wallet Overview without a Figma frame): the estimated balance of both
  * wallets in USDT and BTC, each wallet's value, the coins of the Spot and
  * Futures wallets, the transaction history and the transfers, with a
- * USDT transfer between the wallets. Virtual funds only.
+ * USDT transfer between the wallets, and a reset of the wallet on show
+ * (Futures on its tab, Spot otherwise) to its opening funds. Virtual funds
+ * only.
  */
 export function TradeWalletPage() {
   usePaperPush();
@@ -38,6 +41,7 @@ export function TradeWalletPage() {
   const p = copy.paper;
   const [tab, setTab] = useState('spot');
   const [transferOpen, setTransferOpen] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
   const spot = usePaperWallet('SPOT');
   const futures = usePaperWallet('FUTURES');
   const usdt = (value: string | undefined) =>
@@ -70,6 +74,15 @@ export function TradeWalletPage() {
             >
               <ArrowLeftRight size={14} aria-hidden="true" />
               {p.transfer}
+            </button>
+            <button
+              type="button"
+              onClick={() => setResetOpen(true)}
+              disabled={!spot.data}
+              className={buttonClassName('secondary', 'md')}
+            >
+              <RotateCcw size={14} aria-hidden="true" />
+              {p.reset}
             </button>
             <Link
               to="/trade/spot"
@@ -145,6 +158,11 @@ export function TradeWalletPage() {
         ]}
       />
       <TransferDialog open={transferOpen} onOpenChange={setTransferOpen} />
+      <ResetWalletDialog
+        open={resetOpen}
+        wallet={tab === 'futures' ? 'FUTURES' : 'SPOT'}
+        onOpenChange={setResetOpen}
+      />
     </div>
   );
 }

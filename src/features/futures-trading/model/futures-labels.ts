@@ -11,6 +11,7 @@ export function incomeLabel(f: FuturesCopy, type: string): string {
     COMMISSION: f.incomeCommission,
     INSURANCE_CLEAR: f.incomeLiquidationFee,
     INSURANCE_COVER: f.incomeInsurance,
+    RESET: f.incomeReset,
   };
   return labels[type] ?? type;
 }

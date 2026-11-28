@@ -17,8 +17,10 @@ import {
   decodeOrderList,
   decodeOrders,
   decodePage,
+  decodeResetQuota,
   decodeTransfer,
   decodeWallet,
+  decodeWalletReset,
 } from './paper-dto';
 
 /**
@@ -30,6 +32,8 @@ export function createPendingPaperTradingService(): PaperTradingService {
     openAccount: async () => integrationPending(),
     getWallet: async () => integrationPending(),
     transfer: async () => integrationPending(),
+    resetWallet: async () => integrationPending(),
+    resetQuota: async () => integrationPending(),
     transfers: async () => integrationPending(),
     ledger: async () => integrationPending(),
     placeOrder: async () => integrationPending(),
@@ -132,6 +136,18 @@ export function createHttpPaperTradingService(
         method: 'POST',
         body: transfer,
         decode: decodeTransfer,
+      }),
+    resetWallet: (wallet) =>
+      http.request({
+        path: 'paper/wallets/' + wallet + '/reset',
+        method: 'POST',
+        decode: decodeWalletReset,
+      }),
+    resetQuota: (signal) =>
+      http.request({
+        path: 'paper/resets',
+        decode: decodeResetQuota,
+        ...withSignal(signal),
       }),
     transfers: ({ page, pageSize }, signal) =>
       http.request({

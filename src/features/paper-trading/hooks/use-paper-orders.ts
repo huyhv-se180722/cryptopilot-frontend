@@ -103,6 +103,16 @@ export function usePaperWallet(wallet: PaperWalletType) {
   });
 }
 
+/** The demo wallet resets left in the current paid period (D-86, Q-T5 revised). */
+export function useResetQuota(enabled = true) {
+  const { paperTrading } = useServices();
+  return useQuery({
+    queryKey: [...PAPER_KEY, 'resets'],
+    queryFn: ({ signal }) => paperTrading.resetQuota(signal),
+    enabled: useAccountReady() && enabled,
+  });
+}
+
 /** Working orders of one pair, or of every pair with null (TR-07). */
 export function useOpenOrders(pairId: string | null) {
   const { paperTrading } = useServices();
@@ -296,6 +306,19 @@ export function usePaperActions() {
       [paperTrading, refresh],
     ),
   );
+  /** A wallet back to its opening grant; the balances are read again after. */
+  const reset = useMutation(
+    useCallback(
+      async (wallet: PaperWalletType) => {
+        try {
+          return await paperTrading.resetWallet(wallet);
+        } finally {
+          await refresh();
+        }
+      },
+      [paperTrading, refresh],
+    ),
+  );
   /** B7: the order or trade history of the filters as a CSV file. */
   const exportHistory = useMutation(
     useCallback(
@@ -317,6 +340,7 @@ export function usePaperActions() {
     replace,
     cancelAll,
     transfer,
+    reset,
     exportHistory,
   };
 }

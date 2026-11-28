@@ -112,6 +112,8 @@ export function createDevelopmentPaperTrading(
     FUTURES: new Map(),
   };
   const orders = new Map<string, PaperOrder>();
+  const RESETS_ALLOWED = 5;
+  let resets = 0;
   /** What each working order holds back; an OCO holds it on one order. */
   const locks = new Map<string, string>();
   /** The best price a trailing stop has tracked since it started. */
@@ -656,6 +658,51 @@ export function createDevelopmentPaperTrading(
       signal?.throwIfAborted();
       await opened();
       return page([...transfers.values()].reverse(), query);
+    },
+
+    // As the backend: a PRO quota of 5 per period, refused while the
+    // wallet's market has a working order (D-86, Q-T5 revised).
+    async resetWallet(wallet) {
+      await opened();
+      if (resets >= RESETS_ALLOWED)
+        refuse(409, 'PAPER_RESET_LIMIT_REACHED', 'MSG27');
+      const working = [...orders.values()].filter(
+        (order) =>
+          (order.status === 'NEW' || order.status === 'PENDING_NEW') &&
+          (wallet === 'SPOT') === (order.market === 'spot'),
+      );
+      if (working.length > 0) refuse(409, 'PAPER_RESET_OPEN_ORDERS', 'MSG43');
+      const grant: Record<string, string> = GRANT[wallet];
+      const resetId = id('reset');
+      for (const asset of new Set([
+        ...wallets[wallet].keys(),
+        ...Object.keys(grant),
+      ])) {
+        const row = holding(wallet, asset);
+        const target = grant[asset] ?? '0';
+        const delta = subtract(target, add(row.free, row.locked));
+        if (compare(delta, '0') === 0) continue;
+        row.free = target;
+        row.locked = '0';
+        record(wallet, asset, 'RESET', delta, 'RESET', resetId);
+      }
+      resets += 1;
+      return {
+        wallet: await paperTrading.getWallet(wallet),
+        quota: await paperTrading.resetQuota(),
+      };
+    },
+
+    async resetQuota(signal) {
+      signal?.throwIfAborted();
+      await opened();
+      return {
+        tier: 'PRO',
+        allowed: RESETS_ALLOWED,
+        used: resets,
+        remaining: Math.max(0, RESETS_ALLOWED - resets),
+        periodStart: account?.openedAt ?? null,
+      };
     },
 
     async ledger(query, signal) {
