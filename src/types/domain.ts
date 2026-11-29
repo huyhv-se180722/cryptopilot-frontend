@@ -1744,9 +1744,10 @@ export interface PaperResetQuota {
   /** The last payment for a subscription; null on FREE. */
   periodStart: ISODateTime | null;
 }
-/** A wallet just reset to its opening grant. */
+/** Both wallets just reset to their opening grants, counted once. */
 export interface PaperWalletReset {
-  wallet: PaperWallet;
+  spot: PaperWallet;
+  futures: PaperWallet;
   quota: PaperResetQuota;
 }
 export interface PaperTransfer {

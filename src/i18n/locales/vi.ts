@@ -1531,18 +1531,19 @@ export const vi: PartialCopy = {
     transferSubmit: 'Chuyển',
     transferDone: 'Đã chuyển {amount} USDT sang {wallet}.',
     reset: 'Đặt lại',
-    resetTitle: 'Đặt lại {wallet}',
+    resetTitle: 'Đặt lại ví demo',
     resetIntro:
-      '{wallet} sẽ trở về số vốn ban đầu khi mở tài khoản demo. Lệnh, giao dịch, vị thế và nhật ký vẫn được giữ trong lịch sử.',
+      'Cả ví Spot và ví Futures sẽ trở về số vốn ban đầu khi mở tài khoản demo, tính là một lần đặt lại. Lệnh, giao dịch, vị thế và nhật ký vẫn được giữ trong lịch sử.',
     resetBlocked:
-      'Hãy hủy các lệnh đang chờ của ví này trước; ví Futures còn cần đóng hết vị thế.',
+      'Hãy hủy các lệnh đang chờ của cả hai ví và đóng hết vị thế Futures trước.',
     resetLeft: 'Còn {remaining}/{allowed} lần đặt lại trong kỳ gói này.',
     resetFree:
       'Đặt lại ví demo có trong gói PRO (5 lần mỗi kỳ) và PREMIUM (10 lần).',
     resetSeePlans: 'Xem các gói',
-    resetSubmit: 'Đặt lại ví',
-    resetDone: '{wallet} đã trở về số vốn ban đầu.',
-    resetOpenOrders: 'Ví này còn lệnh đang chờ. Hãy hủy chúng trước.',
+    resetSubmit: 'Đặt lại cả hai ví',
+    resetDone: 'Cả hai ví đã trở về số vốn ban đầu.',
+    resetOpenOrders:
+      '{wallet} còn lệnh đang chờ. Hãy hủy chúng trước; chưa ví nào bị đặt lại.',
     resetOpenPositions: 'Bạn còn vị thế Futures đang mở. Hãy đóng chúng trước.',
     resetLimit: 'Bạn đã dùng hết số lần đặt lại của kỳ gói này.',
     navLabel: 'Giao dịch demo',

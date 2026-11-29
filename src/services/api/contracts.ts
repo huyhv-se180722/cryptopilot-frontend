@@ -408,11 +408,12 @@ export interface PaperTradingService {
     clientTransferId: string;
   }): Promise<PaperTransfer>;
   /**
-   * Sets one wallet back to its opening grant (D-86, Q-T5 revised): PRO and
-   * PREMIUM a few times per paid period; refused while the wallet has a
-   * working order or the Futures wallet an open position.
+   * Sets both wallets, Spot and Futures, back to their opening grants in one
+   * go (D-86, Q-T5 revised): PRO and PREMIUM a few times per paid period,
+   * counted once; refused, with neither wallet changed, while either wallet
+   * has a working order or the Futures wallet an open position.
    */
-  resetWallet(wallet: PaperWalletType): Promise<PaperWalletReset>;
+  resetWallets(): Promise<PaperWalletReset>;
   /** The demo wallet resets of the current paid period. */
   resetQuota(signal?: AbortSignal): Promise<PaperResetQuota>;
   /** Transfers between the wallets, newest first. */

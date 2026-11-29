@@ -315,18 +315,15 @@ export function usePaperActions() {
       [paperTrading, refreshAll],
     ),
   );
-  /** A wallet back to its opening grant; the balances are read again after. */
+  /** Both wallets back to their opening grants; the balances are read again after. */
   const reset = useMutation(
-    useCallback(
-      async (wallet: PaperWalletType) => {
-        try {
-          return await paperTrading.resetWallet(wallet);
-        } finally {
-          await refreshAll();
-        }
-      },
-      [paperTrading, refreshAll],
-    ),
+    useCallback(async () => {
+      try {
+        return await paperTrading.resetWallets();
+      } finally {
+        await refreshAll();
+      }
+    }, [paperTrading, refreshAll]),
   );
   /** B7: the order or trade history of the filters as a CSV file. */
   const exportHistory = useMutation(

@@ -150,7 +150,7 @@ describe('Demo wallet page (TR-F3)', () => {
     await waitFor(() => expect(transfers.textContent).toContain('100'));
   });
 
-  it('resets the Spot wallet to its opening funds and counts the reset (D-86, Q-T5 revised)', async () => {
+  it('resets both wallets to their opening funds and counts one reset (D-86, Q-T5 revised)', async () => {
     const { paperTrading, user } = await setup(
       <TradeWalletPage />,
       '/trade/wallet',
@@ -163,7 +163,7 @@ describe('Demo wallet page (TR-F3)', () => {
     });
     await user.click(await screen.findByRole('button', { name: 'Reset' }));
     const dialog = await screen.findByRole('dialog', {
-      name: 'Reset the spot wallet',
+      name: 'Reset the demo wallets',
     });
     await waitFor(() =>
       expect(within(dialog).getByTestId('reset-left').textContent).toBe(
@@ -171,7 +171,7 @@ describe('Demo wallet page (TR-F3)', () => {
       ),
     );
     await user.click(
-      within(dialog).getByRole('button', { name: 'Reset wallet' }),
+      within(dialog).getByRole('button', { name: 'Reset wallets' }),
     );
 
     await waitFor(async () => {
@@ -184,12 +184,12 @@ describe('Demo wallet page (TR-F3)', () => {
     const futures = await paperTrading.getWallet('FUTURES');
     expect(
       futures.balances.find((balance) => balance.asset === 'USDT')?.total,
-    ).toBe('6000');
+    ).toBe('5000');
     const ledger = await paperTrading.ledger({ page: 1, pageSize: 20 });
     expect(ledger.items[0]?.type).toBe('RESET');
   });
 
-  it('says what blocks a reset of a wallet with working orders', async () => {
+  it('names the wallet whose working orders block the reset of both', async () => {
     const { paperTrading, user } = await setup(
       <TradeWalletPage />,
       '/trade/wallet',
@@ -206,18 +206,18 @@ describe('Demo wallet page (TR-F3)', () => {
     });
     await user.click(await screen.findByRole('button', { name: 'Reset' }));
     const dialog = await screen.findByRole('dialog', {
-      name: 'Reset the spot wallet',
+      name: 'Reset the demo wallets',
     });
     await waitFor(() =>
       expect(within(dialog).getByTestId('reset-left')).toBeTruthy(),
     );
     await user.click(
-      within(dialog).getByRole('button', { name: 'Reset wallet' }),
+      within(dialog).getByRole('button', { name: 'Reset wallets' }),
     );
 
     await waitFor(() =>
       expect(dialog.textContent).toContain(
-        'This wallet has working orders. Cancel them first.',
+        'The Spot wallet has working orders. Cancel them first; neither wallet was reset.',
       ),
     );
     expect((await paperTrading.resetQuota()).used).toBe(0);

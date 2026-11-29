@@ -31,9 +31,8 @@ import { add } from '../../utils/decimal-math';
  * Wallet Overview without a Figma frame): the estimated balance of both
  * wallets in USDT and BTC, each wallet's value, the coins of the Spot and
  * Futures wallets, the transaction history and the transfers, with a
- * USDT transfer between the wallets, and a reset of the wallet on show
- * (Futures on its tab, Spot otherwise) to its opening funds. Virtual funds
- * only.
+ * USDT transfer between the wallets, and a reset of both wallets to their
+ * opening funds. Virtual funds only.
  */
 export function TradeWalletPage() {
   usePaperPush();
@@ -158,11 +157,7 @@ export function TradeWalletPage() {
         ]}
       />
       <TransferDialog open={transferOpen} onOpenChange={setTransferOpen} />
-      <ResetWalletDialog
-        open={resetOpen}
-        wallet={tab === 'futures' ? 'FUTURES' : 'SPOT'}
-        onOpenChange={setResetOpen}
-      />
+      <ResetWalletDialog open={resetOpen} onOpenChange={setResetOpen} />
     </div>
   );
 }

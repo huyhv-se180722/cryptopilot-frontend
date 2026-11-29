@@ -32,7 +32,7 @@ export function createPendingPaperTradingService(): PaperTradingService {
     openAccount: async () => integrationPending(),
     getWallet: async () => integrationPending(),
     transfer: async () => integrationPending(),
-    resetWallet: async () => integrationPending(),
+    resetWallets: async () => integrationPending(),
     resetQuota: async () => integrationPending(),
     transfers: async () => integrationPending(),
     ledger: async () => integrationPending(),
@@ -137,9 +137,9 @@ export function createHttpPaperTradingService(
         body: transfer,
         decode: decodeTransfer,
       }),
-    resetWallet: (wallet) =>
+    resetWallets: () =>
       http.request({
-        path: 'paper/wallets/' + wallet + '/reset',
+        path: 'paper/resets',
         method: 'POST',
         decode: decodeWalletReset,
       }),

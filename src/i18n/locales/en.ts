@@ -1418,18 +1418,19 @@ export const en = {
     transferSubmit: 'Transfer',
     transferDone: '{amount} USDT moved to the {wallet}.',
     reset: 'Reset',
-    resetTitle: 'Reset the {wallet}',
+    resetTitle: 'Reset the demo wallets',
     resetIntro:
-      'The {wallet} goes back to the funds the demo account opened with. Your orders, trades, positions and journal stay in the history.',
+      'The Spot and Futures wallets both go back to the funds the demo account opened with, as one reset. Your orders, trades, positions and journal stay in the history.',
     resetBlocked:
-      'Cancel the working orders of this wallet first; a Futures wallet also needs every position closed.',
+      'Cancel the working orders of both wallets and close every Futures position first.',
     resetLeft: '{remaining} of {allowed} resets left in this paid period.',
     resetFree:
       'Resetting a demo wallet comes with PRO (5 per paid period) and PREMIUM (10).',
     resetSeePlans: 'See plans',
-    resetSubmit: 'Reset wallet',
-    resetDone: 'The {wallet} is back to its opening funds.',
-    resetOpenOrders: 'This wallet has working orders. Cancel them first.',
+    resetSubmit: 'Reset wallets',
+    resetDone: 'Both wallets are back to their opening funds.',
+    resetOpenOrders:
+      'The {wallet} has working orders. Cancel them first; neither wallet was reset.',
     resetOpenPositions: 'You have open Futures positions. Close them first.',
     resetLimit: 'Every reset of this paid period is used.',
     navLabel: 'Demo trading',

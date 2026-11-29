@@ -61,12 +61,19 @@ describe('Ledger entries of the Futures wallet and resets', () => {
     expect(decodeLedgerEntry(entry('RESET', 'RESET')).type).toBe('RESET');
   });
 
-  it('reads a wallet reset with the quota left', () => {
+  it('reads a reset of both wallets with the quota left', () => {
     const reset = decodeWalletReset({
-      wallet: {
+      spot: {
         wallet: 'SPOT',
         balances: [],
         estimatedUsdt: '10000.00000000',
+        estimatedBtc: null,
+        complete: true,
+      },
+      futures: {
+        wallet: 'FUTURES',
+        balances: [],
+        estimatedUsdt: '5000.00000000',
         estimatedBtc: null,
         complete: true,
       },
@@ -78,7 +85,8 @@ describe('Ledger entries of the Futures wallet and resets', () => {
         periodStart: '2026-11-01T00:00:00Z',
       },
     });
-    expect(reset.wallet.wallet).toBe('SPOT');
+    expect(reset.spot.wallet).toBe('SPOT');
+    expect(reset.futures.wallet).toBe('FUTURES');
     expect(reset.quota.remaining).toBe(4);
   });
 });

@@ -8,23 +8,20 @@ import { useToast } from '../../../hooks/use-toast';
 import { formatCopy } from '../../../i18n/copy';
 import { errorText } from '../../../i18n/messages';
 import { problemOf } from '../../../services/api/errors';
-import type { PaperWalletType } from '../../../types/domain';
 import { usePaperActions, useResetQuota } from '../hooks/use-paper-orders';
 
 /**
- * Reset one demo wallet to its opening funds (D-86, Q-T5 revised; the
- * exchange's Demo Trading resets the Spot and the Futures account each on
- * its own). Shows the resets left in the paid period; FREE is pointed at
- * the plans. The server refuses while the wallet has a working order or
- * the Futures wallet an open position, and the dialog says which.
+ * Reset both demo wallets, Spot and Futures, to their opening funds in one
+ * go (D-86, Q-T5 revised), counted once. Shows the resets left in the paid
+ * period; FREE is pointed at the plans. The server refuses, with neither
+ * wallet changed, while either wallet has a working order or the Futures
+ * wallet an open position, and the dialog names the wallet.
  */
 export function ResetWalletDialog({
   open,
-  wallet,
   onOpenChange,
 }: {
   open: boolean;
-  wallet: PaperWalletType;
   onOpenChange: (open: boolean) => void;
 }) {
   const copy = useCopy();
@@ -33,7 +30,6 @@ export function ResetWalletDialog({
   const { reset } = usePaperActions();
   const quota = useResetQuota(open);
   const [notice, setNotice] = useState<string | null>(null);
-  const name = wallet === 'SPOT' ? p.walletSPOT : p.walletFUTURES;
   const free = quota.data?.allowed === 0;
   const usedUp =
     !!quota.data && quota.data.allowed > 0 && quota.data.remaining === 0;
@@ -44,18 +40,18 @@ export function ResetWalletDialog({
   };
 
   async function submit() {
-    const result = await reset.run(wallet);
+    const result = await reset.run();
     if (result.status === 'success') {
-      toast.show({
-        tone: 'success',
-        message: formatCopy(p.resetDone, { wallet: name }),
-      });
+      toast.show({ tone: 'success', message: p.resetDone });
       close();
     } else if (result.status === 'error') {
-      const code = problemOf(result.error)?.code;
+      const problem = problemOf(result.error);
+      const code = problem?.code;
+      const wallet =
+        problem?.messageArgs[0] === 'FUTURES' ? p.walletFUTURES : p.walletSPOT;
       setNotice(
         code === 'PAPER_RESET_OPEN_ORDERS'
-          ? p.resetOpenOrders
+          ? formatCopy(p.resetOpenOrders, { wallet })
           : code === 'PAPER_RESET_OPEN_POSITIONS'
             ? p.resetOpenPositions
             : code === 'PAPER_RESET_LIMIT_REACHED'
@@ -71,12 +67,10 @@ export function ResetWalletDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => (next ? onOpenChange(true) : close())}
-      title={formatCopy(p.resetTitle, { wallet: name.toLowerCase() })}
+      title={p.resetTitle}
       size="sm"
     >
-      <p className="mb-2 text-sm text-fg">
-        {formatCopy(p.resetIntro, { wallet: name })}
-      </p>
+      <p className="mb-2 text-sm text-fg">{p.resetIntro}</p>
       <p className="mb-3 text-xs text-muted-dim">{p.resetBlocked}</p>
       {quota.data &&
         (free ? (

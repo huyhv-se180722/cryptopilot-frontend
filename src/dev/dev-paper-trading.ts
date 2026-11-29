@@ -64,12 +64,13 @@ function refuse(
   code: string,
   messageCode: string,
   fieldErrors: Readonly<Record<string, string>> = {},
+  messageArgs: readonly string[] = [],
 ): never {
   throw new ServiceError('Development paper refusal.', 'HTTP_ERROR', status, {
     status,
     code,
     messageCode,
-    messageArgs: [],
+    messageArgs: [...messageArgs],
     fieldErrors,
   });
 }
@@ -660,35 +661,43 @@ export function createDevelopmentPaperTrading(
       return page([...transfers.values()].reverse(), query);
     },
 
-    // As the backend: a PRO quota of 5 per period, refused while the
-    // wallet's market has a working order (D-86, Q-T5 revised).
-    async resetWallet(wallet) {
+    // As the backend: a PRO quota of 5 per period, counted once for both
+    // wallets, refused before any change while either wallet has a working
+    // order (D-86, Q-T5 revised).
+    async resetWallets() {
       await opened();
       if (resets >= RESETS_ALLOWED)
         refuse(409, 'PAPER_RESET_LIMIT_REACHED', 'MSG27');
       const working = [...orders.values()].filter(
-        (order) =>
-          (order.status === 'NEW' || order.status === 'PENDING_NEW') &&
-          (wallet === 'SPOT') === (order.market === 'spot'),
+        (order) => order.status === 'NEW' || order.status === 'PENDING_NEW',
       );
-      if (working.length > 0) refuse(409, 'PAPER_RESET_OPEN_ORDERS', 'MSG43');
-      const grant: Record<string, string> = GRANT[wallet];
+      if (working.length > 0)
+        refuse(409, 'PAPER_RESET_OPEN_ORDERS', 'MSG43', {}, [
+          working.some((order) => order.market === 'spot') ? 'SPOT' : 'FUTURES',
+          String(working.length),
+        ]);
       const resetId = id('reset');
-      for (const asset of new Set([
-        ...wallets[wallet].keys(),
-        ...Object.keys(grant),
-      ])) {
-        const row = holding(wallet, asset);
-        const target = grant[asset] ?? '0';
-        const delta = subtract(target, add(row.free, row.locked));
-        if (compare(delta, '0') === 0) continue;
-        row.free = target;
-        row.locked = '0';
-        record(wallet, asset, 'RESET', delta, 'RESET', resetId);
+      let changed = false;
+      for (const wallet of ['SPOT', 'FUTURES'] as const) {
+        const grant: Record<string, string> = GRANT[wallet];
+        for (const asset of new Set([
+          ...wallets[wallet].keys(),
+          ...Object.keys(grant),
+        ])) {
+          const row = holding(wallet, asset);
+          const target = grant[asset] ?? '0';
+          const delta = subtract(target, add(row.free, row.locked));
+          if (compare(delta, '0') === 0) continue;
+          row.free = target;
+          row.locked = '0';
+          record(wallet, asset, 'RESET', delta, 'RESET', resetId);
+          changed = true;
+        }
       }
-      resets += 1;
+      if (changed) resets += 1;
       return {
-        wallet: await paperTrading.getWallet(wallet),
+        spot: await paperTrading.getWallet('SPOT'),
+        futures: await paperTrading.getWallet('FUTURES'),
         quota: await paperTrading.resetQuota(),
       };
     },

@@ -276,7 +276,8 @@ export function decodeResetQuota(body: unknown): PaperResetQuota {
 export function decodeWalletReset(body: unknown): PaperWalletReset {
   const value = record(body, 'reset');
   return {
-    wallet: decodeWallet(value.wallet),
+    spot: decodeWallet(value.spot),
+    futures: decodeWallet(value.futures),
     quota: decodeResetQuota(value.quota),
   };
 }
