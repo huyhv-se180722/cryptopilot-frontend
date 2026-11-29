@@ -31,6 +31,7 @@ import type {
 } from '../../../types/domain';
 import { pairLabel } from '../../../utils/pair-label';
 import type { ChartPriceLine } from '../../chart/components/AnalysisChart';
+import { useLiveTicker } from '../../analysis/hooks/use-live-ticker';
 import { usePlanCalculation, useSavePlan } from '../hooks/use-plan-editor';
 import { Panel, PlanSnapshotRows, PlanWarningsPanel } from './PlanDetailPanels';
 import { EntryDeviationDialog } from './EntryDeviationDialog';
@@ -510,6 +511,8 @@ export function PlanEditor({
               <p className="text-sm text-fg">
                 {result ? (
                   <NumericText value={planPrice(result.entryPrice)} />
+                ) : pair ? (
+                  <LiveLastPrice market={draft.market} symbol={pair.symbol} />
                 ) : (
                   copy.market.noValue
                 )}
@@ -827,5 +830,25 @@ function AccountCapital({
         {missing ? p.capitalSet : p.capitalChange}
       </Link>
     </div>
+  );
+}
+
+/**
+ * A MARKET entry's price before the plan is calculated: the pair's live last
+ * price, so the field is not empty until the stop loss and take profit are in.
+ */
+function LiveLastPrice({
+  market,
+  symbol,
+}: {
+  market: MarketType;
+  symbol: string;
+}) {
+  const copy = useCopy();
+  const { ticker } = useLiveTicker(market, symbol);
+  return ticker?.lastPrice ? (
+    <NumericText value={planPrice(ticker.lastPrice)} />
+  ) : (
+    <>{copy.market.noValue}</>
   );
 }

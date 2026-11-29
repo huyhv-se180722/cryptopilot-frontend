@@ -1207,6 +1207,36 @@ describe('SCR-17 new plan (T-040, UC-16)', () => {
     expect(value('Next funding in')).toMatch(/^(00:59:\d\d|01:00:00)$/);
   });
 
+  it('shows the live last price of a market entry before the plan is calculated', async () => {
+    const market = fakeMarket();
+    vi.mocked(market.getTicker).mockImplementation(async (kind) =>
+      kind === 'spot'
+        ? {
+            market: 'spot',
+            symbol: 'BTCUSDT',
+            sourceTime: new Date().toISOString(),
+            lastPrice: '61234.56',
+            bestBid: null,
+            bestAsk: null,
+            high24h: null,
+            low24h: null,
+            changePercent24h: null,
+            baseVolume24h: null,
+            quoteVolume24h: null,
+            markPrice: null,
+            indexPrice: null,
+            fundingRate: null,
+            nextFundingTime: null,
+          }
+        : null,
+    );
+    await open('/plans/new?symbol=BTCUSDT', fakePlans(), 'PRO', market);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('radio', { name: 'Market' }));
+    const field = screen.getByText('Current last price').parentElement;
+    await waitFor(() => expect(field?.textContent).toContain('61,234.56'));
+  });
+
   it('moves between markets on the same coin, back to a long on Spot', async () => {
     await open('/plans/new?symbol=ETHUSDT', fakePlans(), 'PRO');
     const pair = (await screen.findByLabelText('Pair')) as HTMLSelectElement;
