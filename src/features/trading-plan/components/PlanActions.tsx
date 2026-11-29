@@ -89,6 +89,9 @@ export function PlanActions({ plan }: { plan: TradingPlan }) {
           </Button>
         )}
       </div>
+      {plan.market === 'futures' && plan.status === 'DRAFT' && (
+        <p className="mt-2 text-xs text-muted">{p.futuresMarginNote}</p>
+      )}
       {closed && (plan.status === 'DRAFT' || plan.status === 'ACTIVE') && (
         <p className="mt-2 text-xs text-warning">{closed}</p>
       )}
