@@ -227,6 +227,15 @@ export function usePaperActions() {
     () => client.invalidateQueries({ queryKey: PAPER_KEY }),
     [client],
   );
+  /**
+   * A transfer or a reset changes the Futures wallet too, whose account and
+   * positions live under their own key (['paper', 'futures']): read every
+   * paper query again, not only the Spot ones.
+   */
+  const refreshAll = useCallback(
+    () => client.invalidateQueries({ queryKey: PAPER_KEY.slice(0, 1) }),
+    [client],
+  );
   const place = useMutation(
     useCallback(
       async (order: PlacePaperOrder) => {
@@ -300,10 +309,10 @@ export function usePaperActions() {
           amount,
           clientTransferId,
         });
-        await refresh();
+        await refreshAll();
         return done;
       },
-      [paperTrading, refresh],
+      [paperTrading, refreshAll],
     ),
   );
   /** A wallet back to its opening grant; the balances are read again after. */
@@ -313,10 +322,10 @@ export function usePaperActions() {
         try {
           return await paperTrading.resetWallet(wallet);
         } finally {
-          await refresh();
+          await refreshAll();
         }
       },
-      [paperTrading, refresh],
+      [paperTrading, refreshAll],
     ),
   );
   /** B7: the order or trade history of the filters as a CSV file. */
