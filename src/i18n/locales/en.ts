@@ -1433,6 +1433,8 @@ export const en = {
       'The {wallet} has working orders. Cancel them first; neither wallet was reset.',
     resetOpenPositions: 'You have open Futures positions. Close them first.',
     resetLimit: 'Every reset of this paid period is used.',
+    resetNoPeriod:
+      'Your plan was granted without a payment, so it has no paid period to count resets in.',
     navLabel: 'Demo trading',
     navSpot: 'Spot trade',
     navFutures: 'Futures trade',

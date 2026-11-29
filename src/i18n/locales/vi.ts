@@ -1546,6 +1546,8 @@ export const vi: PartialCopy = {
       '{wallet} còn lệnh đang chờ. Hãy hủy chúng trước; chưa ví nào bị đặt lại.',
     resetOpenPositions: 'Bạn còn vị thế Futures đang mở. Hãy đóng chúng trước.',
     resetLimit: 'Bạn đã dùng hết số lần đặt lại của kỳ gói này.',
+    resetNoPeriod:
+      'Gói của bạn được cấp mà không qua thanh toán nên không có kỳ gói để tính số lần đặt lại.',
     navLabel: 'Giao dịch demo',
     navSpot: 'Giao dịch Spot',
     navFutures: 'Giao dịch Futures',

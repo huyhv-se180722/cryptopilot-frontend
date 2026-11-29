@@ -30,7 +30,9 @@ export function ResetWalletDialog({
   const { reset } = usePaperActions();
   const quota = useResetQuota(open);
   const [notice, setNotice] = useState<string | null>(null);
-  const free = quota.data?.allowed === 0;
+  const free = quota.data?.tier === 'FREE';
+  // A paid tier granted without a payment has no paid period to count resets in.
+  const noPeriod = !!quota.data && !free && quota.data.allowed === 0;
   const usedUp =
     !!quota.data && quota.data.allowed > 0 && quota.data.remaining === 0;
 
@@ -58,7 +60,9 @@ export function ResetWalletDialog({
               ? p.resetLimit
               : code === 'PLAN_FEATURE_NOT_INCLUDED'
                 ? p.resetFree
-                : errorText(copy, result.error),
+                : code === 'PAPER_RESET_NO_PAID_PERIOD'
+                  ? p.resetNoPeriod
+                  : errorText(copy, result.error),
       );
     }
   }
@@ -80,6 +84,8 @@ export function ResetWalletDialog({
               {p.resetSeePlans}
             </Link>
           </FormNotice>
+        ) : noPeriod ? (
+          <FormNotice tone="info">{p.resetNoPeriod}</FormNotice>
         ) : (
           <p
             className="mb-3 text-sm font-medium text-fg"
@@ -102,7 +108,7 @@ export function ResetWalletDialog({
         </button>
         <button
           type="button"
-          disabled={reset.pending || !quota.data || free || usedUp}
+          disabled={reset.pending || !quota.data || free || noPeriod || usedUp}
           className={buttonClassName('danger', 'md')}
           onClick={() => void submit()}
         >
