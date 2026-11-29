@@ -78,6 +78,8 @@ export const en = {
       '{pair} entry filled with a setup score of {scoreAtFill}, down from {scoreAtPlan} when planned.',
     MSG57:
       'Trading on this market is paused while exchange data is unavailable. Please try again once it reopens.',
+    MSG65:
+      'Your {plan} plan was granted without a payment, so it has no paid period to count demo wallet resets in.',
     MSG58:
       'This pair is already in use on your demo account: close its open position or orders, or end the other plan on it, then activate again.',
     MSG56:

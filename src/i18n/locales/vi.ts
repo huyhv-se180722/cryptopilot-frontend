@@ -80,6 +80,8 @@ export const vi: PartialCopy = {
       'Hồ sơ Mạo hiểm cho phép rủi ro mỗi lệnh và đòn bẩy cao hơn, có thể dẫn tới thua lỗ lớn. Tiếp tục?',
     MSG57:
       'Giao dịch trên thị trường này đang tạm dừng vì không có dữ liệu sàn. Vui lòng thử lại khi thị trường mở lại.',
+    MSG65:
+      'Gói {plan} của bạn được cấp mà không qua thanh toán nên không có kỳ gói để tính số lần đặt lại ví demo.',
     MSG58:
       'Cặp này đang được dùng trên tài khoản demo: hãy đóng vị thế hoặc lệnh đang mở, hoặc kết thúc plan khác trên cặp này, rồi kích hoạt lại.',
     MSG56:
