@@ -2191,6 +2191,8 @@ export const en = {
     composerEmoji: 'Add an emoji',
     composerImage: 'Add images',
     composerFullEditor: 'Open the full editor',
+    composerExpandDropsUploads:
+      'Images still uploading or failed will not move to the full editor. Click expand again to continue without them.',
     composerCoins: 'Coins: {coins}',
     composerCashtagHint: 'Type $ to tag a coin, up to 5, e.g. $BTC.',
     composerCoinPicker: 'Coins to tag',

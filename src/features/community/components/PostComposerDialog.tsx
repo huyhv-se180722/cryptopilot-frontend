@@ -7,7 +7,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react';
-import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   ImagePlus,
   Loader2,
@@ -28,6 +28,7 @@ import { classNames } from '../../../utils/class-names';
 import { toFixedDecimal } from '../../../utils/decimal-format';
 import { useMediaUpload, useSavePost } from '../hooks/use-community';
 import { useCoinPrices } from './coin-prices';
+import { composerDraftState } from './composer-draft';
 import { cashtagsOf, handleOf } from './post-format';
 import { AuthorAvatar } from './PostParts';
 
@@ -104,6 +105,7 @@ export function PostComposerDialog({
       </div>
       {open && (
         <Composer
+          onExpand={onClose}
           onDone={() => {
             onClose();
             onPublished?.();
@@ -114,7 +116,15 @@ export function PostComposerDialog({
   );
 }
 
-function Composer({ onDone }: { onDone: () => void }) {
+function Composer({
+  onDone,
+  onExpand,
+}: {
+  onDone: () => void;
+  /** After the draft went to the full editor: closes the dialog. */
+  onExpand: () => void;
+}) {
+  const navigate = useNavigate();
   const copy = useCopy();
   const c = copy.community;
   const f = c.form;
@@ -140,6 +150,10 @@ function Composer({ onDone }: { onDone: () => void }) {
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [emoji, setEmoji] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // An expand that would drop running or failed uploads asks once first.
+  const [expandWarned, setExpandWarned] = useState(false);
+  // Previews handed to the full editor, which releases them instead.
+  const handedOver = useRef(new Set<string>());
 
   // Object URLs are released when the dialog closes.
   const live = useRef(uploads);
@@ -149,6 +163,7 @@ function Composer({ onDone }: { onDone: () => void }) {
   useEffect(
     () => () => {
       for (const item of live.current) {
+        if (handedOver.current.has(item.key)) continue;
         item.controller.abort();
         URL.revokeObjectURL(item.preview);
       }
@@ -299,6 +314,29 @@ function Composer({ onDone }: { onDone: () => void }) {
               : errorText(copy, result.error),
       );
     }
+  }
+
+  /** Opens /community/new with what was written here (title, text, stance, coins, uploaded images). */
+  function expand() {
+    const lost = uploads.some((u) => !u.ref);
+    if (lost && !expandWarned) {
+      setExpandWarned(true);
+      return setError(c.composerExpandDropsUploads);
+    }
+    const kept = uploads.filter((u) => u.ref);
+    for (const u of kept) handedOver.current.add(u.key);
+    navigate('/community/new', {
+      state: composerDraftState({
+        title,
+        content,
+        sentiment,
+        coins,
+        media: kept.flatMap((u) =>
+          u.ref ? [{ ref: u.ref, preview: u.preview }] : [],
+        ),
+      }),
+    });
+    onExpand();
   }
 
   const stance = (value: PostSentiment) =>
@@ -584,14 +622,15 @@ function Composer({ onDone }: { onDone: () => void }) {
             </div>
           )}
         </div>
-        <Link
-          to="/community/new"
+        <button
+          type="button"
+          onClick={expand}
           title={c.composerFullEditor}
           aria-label={c.composerFullEditor}
           className="inline-flex size-9 items-center justify-center rounded-lg text-fg-2 hover:bg-raised"
         >
           <Maximize2 size={17} aria-hidden="true" />
-        </Link>
+        </button>
         <button
           type="submit"
           disabled={save.pending}

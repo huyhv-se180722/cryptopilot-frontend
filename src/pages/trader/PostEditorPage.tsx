@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import {
   Link,
+  useLocation,
   useNavigate,
   useParams,
   useSearchParams,
@@ -11,6 +12,7 @@ import { PageHeader } from '../../components/layout/PageHeader';
 import { Card } from '../../components/ui/Card';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { PostForm } from '../../features/community/components/PostForm';
+import { composerDraftOf } from '../../features/community/components/composer-draft';
 import { postPath } from '../../features/community/components/post-format';
 import {
   usePost,
@@ -80,7 +82,15 @@ function Editor({ post }: { post?: PostDetail }) {
   // `?coin=BTC` from a coin's page tags the new post with it.
   const [params] = useSearchParams();
   const coin = (params.get('coin') ?? '').toUpperCase();
-  const initialCoins = !post && /^[A-Z0-9]{1,20}$/.test(coin) ? [coin] : [];
+  // What was written in the Post dialog before it was expanded.
+  const location = useLocation();
+  const draft = post ? null : composerDraftOf(location.state);
+  const initialCoins = [
+    ...new Set([
+      ...(!post && /^[A-Z0-9]{1,20}$/.test(coin) ? [coin] : []),
+      ...(draft?.coins ?? []),
+    ]),
+  ].slice(0, 5);
   const back = post ? postPath(post.id) : '/community';
 
   async function submit(draft: PostDraft) {
@@ -111,7 +121,9 @@ function Editor({ post }: { post?: PostDetail }) {
       />
       <Card padding="lg">
         <PostForm
-          {...(post ? { post } : { initialCoins })}
+          {...(post
+            ? { post }
+            : { initialCoins, ...(draft ? { initialDraft: draft } : {}) })}
           videoAllowed={videoAllowed}
           coinSuggestions={coins}
           onSubmit={submit}

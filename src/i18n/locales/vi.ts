@@ -2180,6 +2180,8 @@ export const vi: PartialCopy = {
     composerEmoji: 'Thêm emoji',
     composerImage: 'Thêm ảnh',
     composerFullEditor: 'Mở trình soạn thảo đầy đủ',
+    composerExpandDropsUploads:
+      'Ảnh đang tải lên hoặc tải lỗi sẽ không được chuyển sang trình soạn thảo đầy đủ. Bấm phóng to lần nữa để tiếp tục mà không có các ảnh đó.',
     composerCoins: 'Coin: {coins}',
     composerCashtagHint: 'Gõ $ để gắn coin, tối đa 5 coin, ví dụ $BTC.',
     composerCoinPicker: 'Coin để gắn',
