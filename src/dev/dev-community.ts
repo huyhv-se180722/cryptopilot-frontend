@@ -97,6 +97,8 @@ interface StoredPost {
   media: PostMedia[];
   createdAt: number;
   updatedAt: number;
+  /** Set by the author's edits only; moderation moves updatedAt (OBS-5). */
+  editedAt?: number;
   likes: Set<string>;
   saves: Set<string>;
   sentiment: PostSentiment | null;
@@ -112,6 +114,7 @@ interface StoredComment {
   deleted: boolean;
   createdAt: number;
   updatedAt: number;
+  editedAt?: number;
   likes: Set<string>;
 }
 
@@ -340,6 +343,10 @@ export function createDevelopmentCommunity(
       savedByMe: key !== null && post.saves.has(key),
       createdAt: new Date(post.createdAt).toISOString(),
       updatedAt: new Date(post.updatedAt).toISOString(),
+      editedAt:
+        post.editedAt === undefined
+          ? null
+          : new Date(post.editedAt).toISOString(),
     };
   }
   function summary(
@@ -535,6 +542,8 @@ export function createDevelopmentCommunity(
       mine: key !== null && c.authorId === key && !c.deleted,
       createdAt: new Date(c.createdAt).toISOString(),
       updatedAt: new Date(c.updatedAt).toISOString(),
+      editedAt:
+        c.editedAt === undefined ? null : new Date(c.editedAt).toISOString(),
       replies,
     };
   }
@@ -677,6 +686,7 @@ export function createDevelopmentCommunity(
         media: checked.media,
         sentiment: draft.sentiment ?? null,
         updatedAt: Date.now(),
+        editedAt: Date.now(),
       });
       for (const m of checked.media) uploads.delete(m.publicId);
       return detail(post, ME, who.session);
@@ -759,6 +769,7 @@ export function createDevelopmentCommunity(
         return notFound();
       stored.content = checkComment(content);
       stored.updatedAt = Date.now();
+      stored.editedAt = stored.updatedAt;
       return commentOf(stored, who.key, who.session);
     },
     async removeComment(id) {

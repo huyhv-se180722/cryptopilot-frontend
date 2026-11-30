@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { Input } from './Input';
 import { Select } from './Select';
 
@@ -27,6 +27,21 @@ describe('inline fields', () => {
         }) as HTMLSelectElement
       ).value,
     ).toBe('GTC');
+  });
+});
+
+describe('the inline box (OBS-3)', () => {
+  it('focuses the input on a press anywhere in the box, so a first click is not lost', () => {
+    render(<Input inline label="Stop loss (USDT)" />);
+    const input = screen.getByRole('textbox', { name: 'Stop loss (USDT)' });
+    const box = input.parentElement as HTMLElement;
+    expect(fireEvent.mouseDown(box)).toBe(false);
+    expect(document.activeElement).toBe(input);
+  });
+  it('leaves a press on the input itself to the browser', () => {
+    render(<Input inline label="Stop loss (USDT)" />);
+    const input = screen.getByRole('textbox', { name: 'Stop loss (USDT)' });
+    expect(fireEvent.mouseDown(input)).toBe(true);
   });
 });
 

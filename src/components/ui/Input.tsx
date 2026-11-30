@@ -66,7 +66,18 @@ export function Input({
           {input}
         </div>
       ) : inline ? (
-        <div className={fieldInlineBoxClass}>
+        // The whole box is the field: a press on its padding, the gap or the
+        // space around the label focuses the input, as the label does. Only
+        // the input and the label took a click before, so a first click there
+        // left the field unfocused and the price typed after it was lost.
+        <div
+          className={fieldInlineBoxClass}
+          onMouseDown={(event) => {
+            if (event.target !== event.currentTarget) return;
+            event.preventDefault();
+            document.getElementById(inputId)?.focus();
+          }}
+        >
           <label htmlFor={inputId} className={fieldInlineLabelClass}>
             {label}
           </label>

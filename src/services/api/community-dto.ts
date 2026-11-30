@@ -141,6 +141,7 @@ function decodeBase(value: Record<string, unknown>) {
     savedByMe: flag(value.savedByMe, 'savedByMe'),
     createdAt: instant(value.createdAt, 'createdAt'),
     updatedAt: instant(value.updatedAt, 'updatedAt'),
+    editedAt: nullableInstant(value.editedAt ?? null, 'editedAt'),
   };
 }
 
@@ -198,6 +199,7 @@ export function decodeComment(body: unknown): PostComment {
     mine: flag(value.mine, 'mine'),
     createdAt: instant(value.createdAt, 'createdAt'),
     updatedAt: instant(value.updatedAt, 'updatedAt'),
+    editedAt: nullableInstant(value.editedAt ?? null, 'editedAt'),
     replies: list(value.replies ?? [], 'replies').map(decodeComment),
   };
 }
