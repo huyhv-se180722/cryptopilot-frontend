@@ -9,6 +9,7 @@ import { createPendingCommunityService } from '../../services/api/community';
 import { createPendingMarketService } from '../../services/api/market';
 import type {
   FeedQuery,
+  Session,
   MarketPair,
   PostDraft,
   PostSummary,
@@ -405,5 +406,93 @@ describe('expanding the Post dialog keeps the draft', () => {
     expect(
       await screen.findByRole('heading', { name: 'New post' }),
     ).toBeTruthy();
+  });
+});
+
+describe('video in the Post dialog', () => {
+  beforeAll(() => {
+    URL.createObjectURL ??= () => 'blob:preview';
+    URL.revokeObjectURL ??= () => undefined;
+  });
+  const withPlan = (session: Session) =>
+    fakeAuth({ restoreSession: async () => session });
+  const free: Session = {
+    ...testTrader,
+    entitlements: { tier: 'FREE', features: [], limits: {} },
+  };
+  const pro: Session = {
+    ...testTrader,
+    entitlements: { tier: 'PRO', features: ['VIDEO_POST'], limits: {} },
+  };
+
+  async function open(session: Session, over: Partial<CommunityService>) {
+    const user = userEvent.setup();
+    const view = await renderRoutes(
+      [page('/community', <CommunityPage />)],
+      '/community',
+      withPlan(session),
+      { community: community(over) },
+    );
+    await user.click(await screen.findByRole('button', { name: 'New post' }));
+    return { user, view, dialog: screen.getByRole('dialog', { name: 'Post' }) };
+  }
+
+  it('is locked on the Free plan', async () => {
+    const upload = vi.fn();
+    const { user, dialog } = await open(free, { upload });
+    const locked = within(dialog).getByRole('button', {
+      name: 'Add video — Video posts need a paid plan.',
+    });
+    expect(locked.getAttribute('aria-disabled')).toBe('true');
+    await user.click(locked);
+    expect(within(dialog).getByRole('alert').textContent).toBe(
+      'Video posts need a paid plan.',
+    );
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it('uploads one video on PRO and publishes it, with images then barred', async () => {
+    const upload = vi.fn(async () => ({
+      publicId: 'posts/clip-1',
+      kind: 'VIDEO' as const,
+    }));
+    const create = vi.fn(async (draft: PostDraft) => ({
+      ...POST,
+      title: draft.title,
+      content: draft.content,
+      media: [],
+      mine: true,
+    }));
+    const { user, view, dialog } = await open(pro, { upload, create });
+    const input = view.container.ownerDocument.querySelector<HTMLInputElement>(
+      'dialog input[accept^="video"]',
+    );
+    if (!input) throw new Error('no video input');
+    await user.click(within(dialog).getByRole('button', { name: 'Add video' }));
+    await user.upload(
+      input,
+      new File(['v'], 'clip.mp4', { type: 'video/mp4' }),
+    );
+    expect(upload).toHaveBeenCalledWith(
+      expect.any(File),
+      'VIDEO',
+      expect.any(Function),
+      expect.any(AbortSignal),
+    );
+    expect(
+      (
+        within(dialog).getByRole('button', {
+          name: 'Add images',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    await user.type(within(dialog).getByLabelText('Title'), 'ETH clip view');
+    await user.type(within(dialog).getByLabelText('Content'), 'Watch this');
+    await user.click(within(dialog).getByRole('button', { name: 'Post' }));
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        media: [{ publicId: 'posts/clip-1', kind: 'VIDEO' }],
+      }),
+    );
   });
 });
