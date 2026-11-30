@@ -720,6 +720,12 @@ export interface ModerationService {
     note: string | null,
   ): Promise<ModerationResult>;
   post(id: string, signal?: AbortSignal): Promise<PostDetail>;
+  /** The hidden posts, hidden most recently first (DEF-04). */
+  hidden(
+    page: number,
+    pageSize: number,
+    signal?: AbortSignal,
+  ): Promise<PostPage>;
   restore(id: string): Promise<PostDetail>;
 }
 

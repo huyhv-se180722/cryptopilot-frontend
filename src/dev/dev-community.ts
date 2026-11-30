@@ -1179,6 +1179,7 @@ export function createDevelopmentCommunity(
       if (action === 'HIDE_POST' || action === 'BAN_USER')
         post.status = 'HIDDEN';
       if (action === 'REMOVE_POST') post.status = 'DELETED';
+      if (post.status !== 'PUBLISHED') post.updatedAt = Date.now();
       const ids = new Set(open.map((r) => r.id));
       reports = reports.map((r) =>
         ids.has(r.id) ? { ...r, status: 'RESOLVED' } : r,
@@ -1196,12 +1197,22 @@ export function createDevelopmentCommunity(
       await admin();
       return detail(anyPost(id), null, null);
     },
+    async hidden(pageNo, pageSize, signal) {
+      await pause(signal);
+      await admin();
+      const rows = [...posts.values()]
+        .filter((post) => post.status === 'HIDDEN')
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .map((post) => summary(post, null, null));
+      return page(rows, pageNo, pageSize);
+    },
     async restore(id) {
       await pause();
       await admin();
       const post = anyPost(id);
       if (post.status !== 'HIDDEN') refuse(409, 'POST_NOT_HIDDEN', 'MSG43');
       post.status = 'PUBLISHED';
+      post.updatedAt = Date.now();
       return detail(post, null, null);
     },
   };

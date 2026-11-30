@@ -2628,6 +2628,20 @@ export const vi: PartialCopy = {
     cannotBanAdmin: 'Không thể cấm quản trị viên tại đây (BR-58).',
     alreadyDecided:
       'Các báo cáo này đã được quyết định. Hàng chờ đã được làm mới.',
+    tabsLabel: 'Danh sách kiểm duyệt',
+    tabQueue: 'Báo cáo đang mở',
+    tabHidden: 'Bài đã ẩn',
+    hiddenCaption: 'Các bài viết đã ẩn, ẩn gần nhất trước',
+    colHiddenAt: 'Thời điểm ẩn',
+    view: 'Xem',
+    openHidden: 'Xem bài đã ẩn "{title}"',
+    hiddenTitle: 'Bài viết đã ẩn',
+    hiddenEmpty: 'Không có bài viết nào bị ẩn',
+    hiddenEmptyHint:
+      'Bài viết bị ẩn do quyết định kiểm duyệt hoặc do cấm tác giả sẽ hiện ở đây để có thể khôi phục.',
+    restoreAuthorBanned:
+      'Tác giả đang bị cấm. Hãy gỡ lệnh cấm trước khi khôi phục bài viết.',
+    restoreGone: 'Bài viết này không còn bị ẩn. Danh sách đã được làm mới.',
   },
   adminPairs: {
     title: 'Cặp giao dịch',

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AdminReportsPage } from '../../pages/admin/AdminReportsPage';
 import type { ModerationService } from '../../services/api/contracts';
@@ -165,5 +165,111 @@ describe('report moderation screen', () => {
         'These reports were already decided. The queue has been refreshed.',
       ),
     ).toBeTruthy();
+  });
+});
+
+describe('hidden posts tab (DEF-04)', () => {
+  const hiddenSummary = {
+    ...item.post,
+    id: 'p2',
+    title: 'Pump group invite',
+    status: 'HIDDEN' as const,
+    updatedAt: '2026-11-30T10:00:00Z',
+  };
+  const hiddenDetail: PostDetail = {
+    ...detail,
+    id: 'p2',
+    title: 'Pump group invite',
+    status: 'HIDDEN',
+  };
+
+  /** A backend with one hidden post that a restore publishes again. */
+  function withHidden(over: Partial<ModerationService> = {}) {
+    let hidden = [hiddenSummary];
+    const restored: string[] = [];
+    const moderation = service({
+      hidden: async () => ({
+        items: hidden,
+        page: 1,
+        pageSize: 20,
+        total: hidden.length,
+      }),
+      post: async () => hiddenDetail,
+      restore: async (id) => {
+        restored.push(id);
+        hidden = hidden.filter((p) => p.id !== id);
+        return { ...hiddenDetail, status: 'PUBLISHED' };
+      },
+      ...over,
+    });
+    return { moderation, restored };
+  }
+
+  async function openTab(moderation: ModerationService) {
+    const user = userEvent.setup();
+    await renderRoutes(
+      [page('/admin/reports', <AdminReportsPage />)],
+      '/admin/reports',
+      signedIn,
+      { moderation },
+    );
+    await user.click(await screen.findByRole('tab', { name: /Hidden posts/ }));
+    return user;
+  }
+
+  it('says so when no post is hidden', async () => {
+    await openTab(
+      service({
+        hidden: async () => ({ items: [], page: 1, pageSize: 20, total: 0 }),
+      }),
+    );
+    expect(await screen.findByText('No hidden posts')).toBeTruthy();
+  });
+
+  it('lists a hidden post with its author', async () => {
+    await openTab(withHidden().moderation);
+    expect(await screen.findByText('Pump group invite')).toBeTruthy();
+    expect(screen.getByText('Official desk')).toBeTruthy();
+  });
+
+  it('restores a hidden post, which leaves the list', async () => {
+    const { moderation, restored } = withHidden();
+    const user = await openTab(moderation);
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'View hidden post "Pump group invite"',
+      }),
+    );
+    await user.click(
+      await screen.findByRole('button', { name: 'Restore post' }),
+    );
+    expect(await screen.findByText('Post published again.')).toBeTruthy();
+    expect(restored).toEqual(['p2']);
+    expect(await screen.findByText('No hidden posts')).toBeTruthy();
+  });
+
+  it('closes with a notice when the post is gone (404)', async () => {
+    const { moderation } = withHidden({
+      restore: async () => {
+        throw refusal(404, 'RESOURCE_NOT_FOUND', 'MSG41');
+      },
+    });
+    const user = await openTab(moderation);
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'View hidden post "Pump group invite"',
+      }),
+    );
+    await user.click(
+      await screen.findByRole('button', { name: 'Restore post' }),
+    );
+    expect(
+      await screen.findByText(
+        'This post is no longer hidden. The list has been refreshed.',
+      ),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Restore post' })).toBeNull(),
+    );
   });
 });

@@ -14,6 +14,8 @@ const QUEUE_KEY = [...MODERATION_KEY, 'queue'] as const;
 const COMMUNITY_KEY = ['community'] as const;
 export const QUEUE_PAGE_SIZE = 20;
 
+const HIDDEN_KEY = [...MODERATION_KEY, 'hidden'] as const;
+
 /** SCR-36: posts with open reports, reported longest ago first. */
 export function useModerationQueue(page: number) {
   const { moderation } = useServices();
@@ -21,6 +23,27 @@ export function useModerationQueue(page: number) {
     queryKey: [...QUEUE_KEY, page],
     queryFn: ({ signal }) => moderation.queue(page, QUEUE_PAGE_SIZE, signal),
     placeholderData: keepPreviousData,
+  });
+}
+
+/** DEF-04: the hidden posts, hidden most recently first, to restore. */
+export function useHiddenPosts(page: number) {
+  const { moderation } = useServices();
+  return useQuery({
+    queryKey: [...HIDDEN_KEY, page],
+    queryFn: ({ signal }) => moderation.hidden(page, QUEUE_PAGE_SIZE, signal),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Any post whatever its status (BR-47), read for a restore. */
+export function useAdminPost(postId: string | null) {
+  const { moderation } = useServices();
+  return useQuery({
+    queryKey: [...MODERATION_KEY, 'post', postId],
+    enabled: postId !== null,
+    queryFn: ({ signal }) => moderation.post(postId ?? '', signal),
+    retry: false,
   });
 }
 
@@ -56,6 +79,7 @@ export function useModerationDecision() {
         const result = await moderation.decide(postId, action, note);
         await Promise.all([
           client.invalidateQueries({ queryKey: QUEUE_KEY }),
+          client.invalidateQueries({ queryKey: HIDDEN_KEY }),
           client.invalidateQueries({ queryKey: COMMUNITY_KEY }),
         ]);
         return result;

@@ -142,6 +142,29 @@ describe('HTTP moderation adapter', () => {
     expect(calls[0]?.method).toBe('POST');
   });
 
+  it('lists the hidden posts with the page and its size (DEF-04)', async () => {
+    const { service, calls } = setup({
+      items: [{ ...SUMMARY, status: 'HIDDEN' }],
+      page: 2,
+      pageSize: 20,
+      total: 21,
+    });
+    const page = await service.hidden(2, 20);
+    expect(page.items[0]).toMatchObject({ id: SUMMARY.id, status: 'HIDDEN' });
+    expect(page.total).toBe(21);
+    expect(calls[0]?.method).toBe('GET');
+    expect(calls[0]?.url.pathname).toBe('/api/v1/admin/hidden-posts');
+    expect(calls[0]?.url.searchParams.get('page')).toBe('2');
+    expect(calls[0]?.url.searchParams.get('pageSize')).toBe('20');
+  });
+
+  it('reads any post by id for the restore dialog', async () => {
+    const { service, calls } = setup({ ...DETAIL, status: 'HIDDEN' });
+    const post = await service.post(SUMMARY.id);
+    expect(post.status).toBe('HIDDEN');
+    expect(calls[0]?.url.pathname).toBe('/api/v1/admin/posts/' + SUMMARY.id);
+  });
+
   it('answers NOT_CONFIGURED while no API is configured', async () => {
     await expect(
       createPendingModerationService().queue(1, 20),
