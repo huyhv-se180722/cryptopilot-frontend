@@ -76,8 +76,13 @@ export const en = {
       'The Aggressive profile allows higher risk per trade and higher leverage and can lead to large losses. Continue?',
     MSG55:
       '{pair} entry filled with a setup score of {scoreAtFill}, down from {scoreAtPlan} when planned.',
-    MSG57:
-      'Trading on this market is paused while exchange data is unavailable. Please try again once it reopens.',
+    MSG61:
+      'You already have an order awaiting payment ({orderCode}). Finish it or wait until it expires.',
+    MSG62:
+      'An administrator account cannot be banned from a moderation decision.',
+    MSG63:
+      'Trading on {market} is paused since {since} ({state}). Try again when it reopens.',
+    MSG64: 'This account status change is not allowed.',
     MSG56:
       'This post is under moderation review, so its images and videos cannot be removed. You can still edit the text or add media.',
   },

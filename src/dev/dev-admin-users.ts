@@ -14,7 +14,7 @@ import type {
 
 /**
  * DEVELOPMENT ONLY. In-memory `/admin/users/**` for SCR-34 and SCR-35 with
- * the backend's refusals (409 ACCOUNT_STATUS_TRANSITION_INVALID, MSG39):
+ * the backend's refusals (409 ACCOUNT_STATUS_TRANSITION_INVALID, MSG64):
  * a change to one's own account, locking, banning or demoting the last
  * active administrator, unlocking an account that is not locked, locking
  * one that is not active and banning a banned one; an unknown account is
@@ -29,7 +29,7 @@ function refuse(status: number, code: string, messageCode: string): never {
     fieldErrors: {},
   });
 }
-const refused = () => refuse(409, 'ACCOUNT_STATUS_TRANSITION_INVALID', 'MSG39');
+const refused = () => refuse(409, 'ACCOUNT_STATUS_TRANSITION_INVALID', 'MSG64');
 
 const NAMES = [
   'Alex Morgan',

@@ -1,6 +1,8 @@
 import type { Copy } from './locales/en';
 import { formatCopy } from './copy';
 import { ServiceError } from '../services/api/errors';
+import type { ApiProblem } from '../services/api/problem';
+import { formatInstantLocal } from '../utils/instant-format';
 
 export type MessageId = keyof Copy['messages'];
 
@@ -63,6 +65,23 @@ export function isUnexpectedError(copy: Copy, error: unknown): boolean {
   return !['NOT_CONFIGURED', 'NETWORK_ERROR', 'TIMEOUT'].includes(error.code);
 }
 
+/** MSG63 (TRADING_PAUSED): market, state and since come as body members. */
+function pausedValues(copy: Copy, problem: ApiProblem): Record<string, string> {
+  const ext = problem.extensions ?? {};
+  const market =
+    typeof ext.market === 'string' ? ext.market : problem.messageArgs[0];
+  const state = typeof ext.state === 'string' ? ext.state : '';
+  const states: Record<string, string> = copy.marketHealthAdmin.states;
+  return {
+    market: market ?? copy.errors.unknownReference,
+    state: states[state] ?? (state || copy.errors.unknownReference),
+    since:
+      typeof ext.since === 'string'
+        ? formatInstantLocal(ext.since)
+        : copy.errors.unknownReference,
+  };
+}
+
 /** User-facing text for any service failure; never backend developer text. */
 export function errorText(copy: Copy, error: unknown): string {
   if (error instanceof ServiceError) {
@@ -83,7 +102,11 @@ export function errorText(copy: Copy, error: unknown): string {
         copy,
         problem.messageCode,
         problem.messageArgs,
-        problem.traceId ? { code: problem.traceId } : {},
+        problem.messageCode === 'MSG63'
+          ? pausedValues(copy, problem)
+          : problem.traceId
+            ? { code: problem.traceId }
+            : {},
       );
       // A field message (MSG01, MSG15…) shown away from the form that
       // would name its field has nothing to fill {field} with: never show

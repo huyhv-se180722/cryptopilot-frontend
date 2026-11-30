@@ -125,7 +125,7 @@ describe('report moderation screen', () => {
       {
         moderation: service({
           decide: async () => {
-            throw refusal(409, 'ACCOUNT_STATUS_TRANSITION_INVALID', 'MSG39');
+            throw refusal(409, 'MODERATION_BAN_ADMIN_REFUSED', 'MSG62');
           },
         }),
       },

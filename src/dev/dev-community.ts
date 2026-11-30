@@ -1110,7 +1110,7 @@ export function createDevelopmentCommunity(
 
   /**
    * SCR-36 over the same posts: deciding hides, removes or keeps them for
-   * the community too. A ban of an administrator's post answers MSG39
+   * the community too. A ban of an administrator's post answers MSG62
    * (BR-58), as the backend does.
    */
   const moderation: ModerationService = {
@@ -1172,7 +1172,7 @@ export function createDevelopmentCommunity(
       let authorBanned = false;
       if (action === 'BAN_USER') {
         if (post.authorId === DEV_ADMIN_AUTHOR.userId)
-          refuse(409, 'ACCOUNT_STATUS_TRANSITION_INVALID', 'MSG39');
+          refuse(409, 'MODERATION_BAN_ADMIN_REFUSED', 'MSG62');
         authorBanned = !banned.has(post.authorId);
         banned.add(post.authorId);
       }

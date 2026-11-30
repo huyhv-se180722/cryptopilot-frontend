@@ -3,6 +3,7 @@ import { resolveCopy } from './copy';
 import { errorText, fieldErrorText, messageText } from './messages';
 import { ServiceError } from '../services/api/errors';
 import { decodeProblem } from '../services/api/problem';
+import { formatInstantLocal } from '../utils/instant-format';
 
 const copy = resolveCopy('en');
 
@@ -105,6 +106,52 @@ describe('errorText', () => {
         ),
       ),
     ).toBe('Too many requests. Please wait 30 seconds and try again.');
+  });
+  it('shows MSG61 with the pending order code', () => {
+    expect(
+      errorText(
+        copy,
+        httpError(
+          {
+            code: 'ORDER_ALREADY_PENDING',
+            messageCode: 'MSG61',
+            messageArgs: ['CP-0001'],
+          },
+          409,
+        ),
+      ),
+    ).toBe(
+      'You already have an order awaiting payment (CP-0001). Finish it or wait until it expires.',
+    );
+  });
+  it('shows MSG62 and MSG64 as plain refusals', () => {
+    expect(messageText(copy, 'MSG62')).toBe(
+      'An administrator account cannot be banned from a moderation decision.',
+    );
+    expect(messageText(copy, 'MSG64')).toBe(
+      'This account status change is not allowed.',
+    );
+  });
+  it('fills MSG63 from the market, state and since of the body', () => {
+    const since = '2026-11-19T07:32:05Z';
+    expect(
+      errorText(
+        copy,
+        httpError(
+          {
+            code: 'TRADING_PAUSED',
+            messageCode: 'MSG63',
+            messageArgs: ['SPOT'],
+            market: 'SPOT',
+            state: 'PAUSED',
+            since,
+          },
+          503,
+        ),
+      ),
+    ).toBe(
+      `Trading on SPOT is paused since ${formatInstantLocal(since)} (Paused). Try again when it reopens.`,
+    );
   });
   it('covers transport failures without a problem body', () => {
     expect(errorText(copy, new ServiceError('x', 'NOT_CONFIGURED'))).toBe(
