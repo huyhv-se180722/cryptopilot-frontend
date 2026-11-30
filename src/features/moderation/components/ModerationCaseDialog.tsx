@@ -35,7 +35,8 @@ import {
   useModerationDecision,
   useRestorePost,
 } from '../hooks/use-moderation';
-import { postStatusTone, reasonTone } from './moderation-tones';
+import { PostPreview } from './PostPreview';
+import { reasonTone } from './moderation-tones';
 
 const NOTE_MAX = 500;
 const ACTIONS: readonly {
@@ -164,7 +165,7 @@ function CaseBody({
   return (
     <div className="grid gap-5">
       {notice && <Alert tone="danger" title={notice} />}
-      <PostPreview data={opened.data} />
+      <PostPreview post={opened.data.post} />
       <ReportList data={opened.data} />
 
       {opened.data.post.status === 'HIDDEN' && (
@@ -295,50 +296,6 @@ function CaseBody({
         }
       />
     </div>
-  );
-}
-
-function PostPreview({ data }: { data: ModerationCase }) {
-  const copy = useCopy();
-  const m = copy.moderation;
-  const post = data.post;
-  return (
-    <article className="rounded-xl border border-line bg-page-alt p-4">
-      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-muted-dim">
-        <span>
-          {formatCopy(m.by, {
-            name: post.author.displayName ?? copy.community.noName,
-          })}
-        </span>
-        <span aria-hidden="true">·</span>
-        <time
-          dateTime={post.createdAt}
-          title={formatInstantUtc(post.createdAt)}
-        >
-          {formatInstantLocal(post.createdAt)}
-        </time>
-        <Badge tone={postStatusTone[post.status]} withDot>
-          {m[`status${post.status}`]}
-        </Badge>
-        {post.official && <Badge tone="info">{m.official}</Badge>}
-      </div>
-      <h3 className="text-sm font-semibold text-fg">{post.title}</h3>
-      <p className="mt-2 max-h-48 overflow-y-auto text-xs leading-relaxed break-words whitespace-pre-line text-fg-2">
-        {post.content}
-      </p>
-      {(post.media.length > 0 || post.coins.length > 0) && (
-        <p className="mt-2 flex flex-wrap gap-2 text-xs text-muted-dim">
-          {post.coins.map((coin) => (
-            <span key={coin} className="font-mono font-semibold text-primary">
-              ${coin}
-            </span>
-          ))}
-          {post.media.length > 0 && (
-            <span>{formatCopy(m.media, { n: post.media.length })}</span>
-          )}
-        </p>
-      )}
-    </article>
   );
 }
 

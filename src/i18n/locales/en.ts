@@ -2636,6 +2636,20 @@ export const en = {
     cannotBanAdmin: 'An administrator cannot be banned from here (BR-58).',
     alreadyDecided:
       'These reports were already decided. The queue has been refreshed.',
+    tabsLabel: 'Moderation lists',
+    tabQueue: 'Open reports',
+    tabHidden: 'Hidden posts',
+    hiddenCaption: 'Hidden posts, hidden most recently first',
+    colHiddenAt: 'Hidden at',
+    view: 'View',
+    openHidden: 'View hidden post "{title}"',
+    hiddenTitle: 'Hidden post',
+    hiddenEmpty: 'No hidden posts',
+    hiddenEmptyHint:
+      'Posts hidden by a moderation decision or a ban appear here, so they can be restored.',
+    restoreAuthorBanned:
+      'The author is banned. Lift the ban before restoring this post.',
+    restoreGone: 'This post is no longer hidden. The list has been refreshed.',
   },
   adminPairs: {
     title: 'Pairs',

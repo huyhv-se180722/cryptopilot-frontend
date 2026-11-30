@@ -12,7 +12,11 @@ import type {
   ReportReason,
   ReportStatus,
 } from '../../types/domain';
-import { decodePostDetail, decodePostSummary } from './community-dto';
+import {
+  decodePostDetail,
+  decodePostPage,
+  decodePostSummary,
+} from './community-dto';
 import {
   flag,
   instant,
@@ -123,6 +127,7 @@ export function createPendingModerationService(): ModerationService {
     open: async () => integrationPending(),
     decide: async () => integrationPending(),
     post: async () => integrationPending(),
+    hidden: async () => integrationPending(),
     restore: async () => integrationPending(),
   };
 }
@@ -163,6 +168,17 @@ export function createHttpModerationService(
       http.request({
         path: 'admin/posts/' + id(postId),
         decode: decodePostDetail,
+        ...withSignal(signal),
+      }),
+    hidden: (page, pageSize, signal) =>
+      http.request({
+        path:
+          'admin/hidden-posts?' +
+          new URLSearchParams({
+            page: String(page),
+            pageSize: String(pageSize),
+          }).toString(),
+        decode: decodePostPage,
         ...withSignal(signal),
       }),
     restore: (postId) =>
