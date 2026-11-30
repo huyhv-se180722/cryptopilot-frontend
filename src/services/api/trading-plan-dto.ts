@@ -293,6 +293,7 @@ export function decodePosition(body: unknown): PlanPosition | null {
       value.levelsEffectiveFrom,
       'position.levelsEffectiveFrom',
     ),
+    onDemoAccount: flag(value.onDemoAccount ?? false, 'position.onDemoAccount'),
   };
 }
 

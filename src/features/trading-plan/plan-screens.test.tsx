@@ -665,6 +665,7 @@ describe('SCR-18 plan detail (T-041)', () => {
         breakevenProvisional: true,
         levelWarnings: [],
         levelsEffectiveFrom: '2026-10-08T05:01:00Z',
+        onDemoAccount: false,
       },
     };
     await open(
@@ -729,6 +730,7 @@ describe('SCR-18 plan detail (T-041)', () => {
         breakevenProvisional: false,
         levelWarnings: [],
         levelsEffectiveFrom: null,
+        onDemoAccount: false,
       },
     };
     await open(
@@ -807,9 +809,10 @@ describe('SCR-18 plan detail (T-041)', () => {
     expect(value('Share of the risk')).toBe('65.05%');
     expect(snapshot.getByText(/Funding and the liquidation fee/)).toBeTruthy();
     const inputs = within(screen.getByRole('region', { name: 'Plan inputs' }));
-    expect(inputs.getByText('Expected fill').nextSibling?.textContent).toBe(
-      '62,003.10',
-    );
+    expect(
+      inputs.getByText('Estimated fill (with slippage)').nextSibling
+        ?.textContent,
+    ).toBe('62,003.10');
     const warnings = within(screen.getByRole('region', { name: 'Warnings' }));
     expect(
       warnings.getByText('Fees and slippage are 65.05% of the risk'),
@@ -829,7 +832,7 @@ describe('SCR-18 plan detail (T-041)', () => {
       snapshot.getByText('Reward / risk after fees').nextSibling?.textContent,
     ).toBe('—');
     expect(snapshot.queryByText('Fees and slippage (est.)')).toBeNull();
-    expect(screen.queryByText('Expected fill')).toBeNull();
+    expect(screen.queryByText('Estimated fill (with slippage)')).toBeNull();
   });
 
   it('activates a draft with MSG19 and shows the new status', async () => {
@@ -884,6 +887,30 @@ describe('SCR-18 plan detail (T-041)', () => {
     );
   });
 
+  it('says MSG58 when the Futures symbol is in use on the demo account (RF-33)', async () => {
+    const service = fakePlans({
+      activate: vi
+        .fn()
+        .mockRejectedValueOnce(refusal(409, 'PLAN_SYMBOL_IN_USE', 'MSG58')),
+    });
+    await open('/plans/' + PLAN.id, service);
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Activate' }),
+    );
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'This pair is already in use on your demo account',
+    );
+  });
+
+  it('notes that activating a Futures draft sets isolated margin at its leverage (D-117)', async () => {
+    await open('/plans/' + PLAN.id);
+    expect(
+      await screen.findByText(
+        "Activating sets this pair to isolated margin at the plan's leverage on your demo account.",
+      ),
+    ).toBeTruthy();
+  });
+
   it('cancels only after the MSG20 confirmation', async () => {
     const service = await open('/plans/' + PLAN.id);
     await userEvent.click(
@@ -901,6 +928,32 @@ describe('SCR-18 plan detail (T-041)', () => {
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Cancel plan' })).toBeNull(),
     );
+  });
+
+  it('offers no Apply button: activating places the orders (RF-33)', async () => {
+    const active = { ...PLAN, status: 'ACTIVE' as const, editable: false };
+    await open(
+      '/plans/' + PLAN.id,
+      fakePlans({ get: vi.fn(async () => active) }),
+    );
+    expect(
+      await screen.findByRole('button', { name: 'Cancel plan' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /apply/i })).toBeNull();
+  });
+
+  it('shows why the demo account refused the activation (BR-71)', async () => {
+    const service = fakePlans({
+      activate: vi
+        .fn()
+        .mockRejectedValue(refusal(400, 'PAPER_INSUFFICIENT_BALANCE', 'MSG01')),
+    });
+    await open('/plans/' + PLAN.id, service);
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Activate' }),
+    );
+    await waitFor(() => expect(service.activate).toHaveBeenCalled());
+    expect(await screen.findByRole('alert')).toBeTruthy();
   });
 
   it('reads the plan again when it changed elsewhere', async () => {
@@ -1152,6 +1205,36 @@ describe('SCR-17 new plan (T-040, UC-16)', () => {
     expect(strip.queryByText('Last price')).toBeNull();
     expect(value('Funding rate')).toBe('-0.0100%');
     expect(value('Next funding in')).toMatch(/^(00:59:\d\d|01:00:00)$/);
+  });
+
+  it('shows the live last price of a market entry before the plan is calculated', async () => {
+    const market = fakeMarket();
+    vi.mocked(market.getTicker).mockImplementation(async (kind) =>
+      kind === 'spot'
+        ? {
+            market: 'spot',
+            symbol: 'BTCUSDT',
+            sourceTime: new Date().toISOString(),
+            lastPrice: '61234.56',
+            bestBid: null,
+            bestAsk: null,
+            high24h: null,
+            low24h: null,
+            changePercent24h: null,
+            baseVolume24h: null,
+            quoteVolume24h: null,
+            markPrice: null,
+            indexPrice: null,
+            fundingRate: null,
+            nextFundingTime: null,
+          }
+        : null,
+    );
+    await open('/plans/new?symbol=BTCUSDT', fakePlans(), 'PRO', market);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('radio', { name: 'Market' }));
+    const field = screen.getByText('Current last price').parentElement;
+    await waitFor(() => expect(field?.textContent).toContain('61,234.56'));
   });
 
   it('moves between markets on the same coin, back to a long on Spot', async () => {
@@ -1445,7 +1528,8 @@ describe('SCR-17 edit a draft plan (T-040)', () => {
     });
     await open(editPath, service);
     expect(
-      (await screen.findByText('Expected fill')).nextSibling?.textContent,
+      (await screen.findByText('Estimated fill (with slippage)')).nextSibling
+        ?.textContent,
     ).toBe('62,003.10');
   });
 
@@ -1464,7 +1548,7 @@ describe('SCR-17 edit a draft plan (T-040)', () => {
     );
     await panel.findByText('Risk (USDT)');
     expect(screen.getByText('Current last price')).toBeTruthy();
-    expect(screen.queryByText('Expected fill')).toBeNull();
+    expect(screen.queryByText('Estimated fill (with slippage)')).toBeNull();
   });
 
   it('keeps the STOP of a saved STOP draft and says why a reached stop was refused (MSG16)', async () => {
@@ -1689,6 +1773,7 @@ describe('SCR-18 edit the levels of an open position (TP-E, D-124)', () => {
     breakevenProvisional: false,
     levelWarnings: [],
     levelsEffectiveFrom: null,
+    onDemoAccount: false,
   };
   // A SHORT whose current price is already below its breakeven stop.
   const executed: TradingPlan = {
@@ -1708,6 +1793,20 @@ describe('SCR-18 edit the levels of an open position (TP-E, D-124)', () => {
     return { user, dialog: within(screen.getByRole('dialog')) };
   };
 
+  it('manages a position on the demo account here and links the trading screen (RF-33)', async () => {
+    await open(
+      '/plans/' + PLAN.id,
+      fakePlans({ get: vi.fn(async () => saved({ onDemoAccount: true })) }),
+    );
+    expect(
+      await screen.findByRole('button', { name: 'Edit SL/TP' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Close position' })).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: 'Manage on the trading screen' }),
+    ).toBeTruthy();
+  });
+
   it('sends only the changed level and says from when it applies', async () => {
     const service = fakePlans({
       get: vi.fn(async () => executed),
@@ -1715,6 +1814,7 @@ describe('SCR-18 edit the levels of an open position (TP-E, D-124)', () => {
         saved({
           stopLoss: '62700.000000000000',
           levelsEffectiveFrom: '2026-10-08T05:01:00Z',
+          onDemoAccount: false,
         }),
       ),
     });
@@ -1965,6 +2065,7 @@ describe('SCR-19 close an open position (T-047, UC-21)', () => {
     breakevenProvisional: false,
     levelWarnings: [],
     levelsEffectiveFrom: null,
+    onDemoAccount: false,
   };
   const executed: TradingPlan = {
     ...PLAN,

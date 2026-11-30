@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ChevronLeft, LogOut, SlidersHorizontal } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
+import { buttonClassName } from '../../components/ui/button-styles';
 import { ErrorState } from '../../components/feedback/States';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { useCopy } from '../../hooks/use-copy';
@@ -133,14 +134,29 @@ export function PlanDetailPage() {
                 <PlanPositionPanel
                   plan={plan}
                   actions={
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => setEditingLevels(true)}
-                    >
-                      <SlidersHorizontal size={13} aria-hidden="true" />
-                      {p.levelsEdit}
-                    </Button>
+                    <>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setEditingLevels(true)}
+                      >
+                        <SlidersHorizontal size={13} aria-hidden="true" />
+                        {p.levelsEdit}
+                      </Button>
+                      {/* RF-33: the position is the demo account's, also shown on the trading screen. */}
+                      {plan.position?.onDemoAccount && pair && (
+                        <Link
+                          to={`/trade/${plan.market}/${pair.symbol}`}
+                          className={buttonClassName(
+                            'secondary',
+                            'sm',
+                            'no-underline',
+                          )}
+                        >
+                          {p.manageOnTrade}
+                        </Link>
+                      )}
+                    </>
                   }
                   closeAction={
                     <Button

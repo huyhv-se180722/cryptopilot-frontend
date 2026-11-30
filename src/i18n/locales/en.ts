@@ -83,6 +83,10 @@ export const en = {
     MSG63:
       'Trading on {market} is paused since {since} ({state}). Try again when it reopens.',
     MSG64: 'This account status change is not allowed.',
+    MSG65:
+      'Your {plan} plan was granted without a payment, so it has no paid period to count demo wallet resets in.',
+    MSG58:
+      'This pair is already in use on your demo account: close its open position or orders, or end the other plan on it, then activate again.',
     MSG56:
       'This post is under moderation review, so its images and videos cannot be removed. You can still edit the text or add media.',
   },
@@ -502,6 +506,7 @@ export const en = {
     activate: 'Activate',
     cancel: 'Cancel plan',
     keepPlan: 'Keep plan',
+    manageOnTrade: 'Manage on the trading screen',
     inputsTitle: 'Plan inputs',
     entryType: 'Entry type',
     entryPrice: 'Entry price',
@@ -541,9 +546,9 @@ export const en = {
     feeShare: 'Share of the risk',
     costsNote:
       'The real loss and the reward / risk after fees include the fees of the entry and of the exit at the stop loss (or the take profit) and the configured slippage. Funding and the liquidation fee are not included.',
-    expectedFill: 'Expected fill',
+    expectedFill: 'Estimated fill (with slippage)',
     expectedFillNote:
-      'The current price moved by the configured slippage; the position is sized on it.',
+      'The current price moved by the configured slippage; the position is sized on it. The order fills on your demo account at the market price then, which may differ.',
     lineLiquidation: 'Liquidation (est.)',
     chartUnlisted:
       'No chart: this pair is no longer listed on the market of the plan.',
@@ -644,6 +649,8 @@ export const en = {
     provisionalHint:
       'A funding settlement is still missing; the net P/L is final once it arrives.',
     blockedHint: 'Resolve the blocking warnings by editing the plan.',
+    futuresMarginNote:
+      "Activating sets this pair to isolated margin at the plan's leverage on your demo account.",
     notFound: 'This plan was not found. It may belong to another account.',
     createTitle: 'New trading plan',
     createNoPairs: 'No Spot pair is enabled, so no plan can be created.',
@@ -752,6 +759,8 @@ export const en = {
     journalProvisional:
       'Provisional: a funding settlement may still be missing.',
     journalManual: 'Manual',
+    journalDemoOrder: 'Demo order',
+    journalNoStopLoss: 'No SL',
     journalEntryAt: 'Entry {price}',
     journalExitAt: 'Exit {price}',
     journalOpenTrade: 'Open the plan of this {symbol} trade',
@@ -1083,6 +1092,7 @@ export const en = {
     incomeCommission: 'Commission',
     incomeLiquidationFee: 'Liquidation fee',
     incomeInsurance: 'Insurance fund cover',
+    incomeReset: 'Wallet reset',
     reasonManual: 'Order',
     reasonTakeProfit: 'Take profit',
     reasonStopLoss: 'Stop loss',
@@ -1414,6 +1424,24 @@ export const en = {
     transferMax: 'Max',
     transferSubmit: 'Transfer',
     transferDone: '{amount} USDT moved to the {wallet}.',
+    reset: 'Reset',
+    resetTitle: 'Reset the demo wallets',
+    resetIntro:
+      'The Spot and Futures wallets both go back to the funds the demo account opened with, as one reset. Your orders, trades, positions and journal stay in the history.',
+    resetBlocked:
+      'Cancel the working orders of both wallets and close every Futures position first.',
+    resetLeft: '{remaining} of {allowed} resets left in this paid period.',
+    resetFree:
+      'Resetting a demo wallet comes with PRO (5 per paid period) and PREMIUM (10).',
+    resetSeePlans: 'See plans',
+    resetSubmit: 'Reset wallets',
+    resetDone: 'Both wallets are back to their opening funds.',
+    resetOpenOrders:
+      'The {wallet} has working orders. Cancel them first; neither wallet was reset.',
+    resetOpenPositions: 'You have open Futures positions. Close them first.',
+    resetLimit: 'Every reset of this paid period is used.',
+    resetNoPeriod:
+      'Your plan was granted without a payment, so it has no paid period to count resets in.',
     navLabel: 'Demo trading',
     navSpot: 'Spot trade',
     navFutures: 'Futures trade',
@@ -1482,6 +1510,8 @@ export const en = {
     ledgerFUNDING_FEE: 'Funding fee',
     ledgerTRANSFER: 'Transfer',
     ledgerLIQUIDATION_FEE: 'Liquidation fee',
+    ledgerINSURANCE_COVER: 'Insurance fund cover',
+    ledgerRESET: 'Wallet reset',
     filtersLabel: 'Filters',
     filterAll: 'All',
     filterWallet: 'Wallet',
@@ -1598,9 +1628,10 @@ export const en = {
     marketspot: 'Spot',
     marketfutures: 'Futures',
     source: 'Source',
-    sourceSIMULATED: 'Simulated',
+    sourceSIMULATED: 'Plan',
+    sourceDEMO_ORDER: 'Demo order',
     sourceMANUAL: 'Manual',
-    sourceALL: 'Simulated and manual',
+    sourceALL: 'All sources',
     pair: 'Pair',
     pairAll: 'All pairs',
     strategy: 'Strategy',

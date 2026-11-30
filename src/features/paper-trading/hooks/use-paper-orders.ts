@@ -103,6 +103,16 @@ export function usePaperWallet(wallet: PaperWalletType) {
   });
 }
 
+/** The demo wallet resets left in the current paid period (D-86, Q-T5 revised). */
+export function useResetQuota(enabled = true) {
+  const { paperTrading } = useServices();
+  return useQuery({
+    queryKey: [...PAPER_KEY, 'resets'],
+    queryFn: ({ signal }) => paperTrading.resetQuota(signal),
+    enabled: useAccountReady() && enabled,
+  });
+}
+
 /** Working orders of one pair, or of every pair with null (TR-07). */
 export function useOpenOrders(pairId: string | null) {
   const { paperTrading } = useServices();
@@ -217,6 +227,15 @@ export function usePaperActions() {
     () => client.invalidateQueries({ queryKey: PAPER_KEY }),
     [client],
   );
+  /**
+   * A transfer or a reset changes the Futures wallet too, whose account and
+   * positions live under their own key (['paper', 'futures']): read every
+   * paper query again, not only the Spot ones.
+   */
+  const refreshAll = useCallback(
+    () => client.invalidateQueries({ queryKey: PAPER_KEY.slice(0, 1) }),
+    [client],
+  );
   const place = useMutation(
     useCallback(
       async (order: PlacePaperOrder) => {
@@ -290,11 +309,21 @@ export function usePaperActions() {
           amount,
           clientTransferId,
         });
-        await refresh();
+        await refreshAll();
         return done;
       },
-      [paperTrading, refresh],
+      [paperTrading, refreshAll],
     ),
+  );
+  /** Both wallets back to their opening grants; the balances are read again after. */
+  const reset = useMutation(
+    useCallback(async () => {
+      try {
+        return await paperTrading.resetWallets();
+      } finally {
+        await refreshAll();
+      }
+    }, [paperTrading, refreshAll]),
   );
   /** B7: the order or trade history of the filters as a CSV file. */
   const exportHistory = useMutation(
@@ -317,6 +346,7 @@ export function usePaperActions() {
     replace,
     cancelAll,
     transfer,
+    reset,
     exportHistory,
   };
 }

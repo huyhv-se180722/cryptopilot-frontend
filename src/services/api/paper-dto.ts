@@ -14,7 +14,9 @@ import type {
   PaperOrder,
   PaperOrderList,
   PaperPage,
+  PaperResetQuota,
   PaperTransfer,
+  PaperWalletReset,
   PaperWallet,
   PaperWalletType,
 } from '../../types/domain';
@@ -70,8 +72,19 @@ const LEDGER_TYPES = [
   'FUNDING_FEE',
   'TRANSFER',
   'LIQUIDATION_FEE',
+  'INSURANCE_COVER',
+  'RESET',
 ] as const;
-const REF_TYPES = ['ORDER', 'FILL', 'TRANSFER', 'USER', 'ACCOUNT'] as const;
+const REF_TYPES = [
+  'ORDER',
+  'FILL',
+  'TRANSFER',
+  'USER',
+  'POSITION',
+  'FUNDING',
+  'RESET',
+  'ACCOUNT',
+] as const;
 /** A server before D-117 names the opening grant's cause ACCOUNT; it is the Trader's (USER) now. */
 const refTypeOf = (value: unknown): PaperLedgerEntry['refType'] => {
   const type = oneOf(REF_TYPES, value, 'refType');
@@ -246,6 +259,26 @@ export function decodeWallet(body: unknown): PaperWallet {
     estimatedUsdt: decimal(value.estimatedUsdt, 'estimatedUsdt'),
     estimatedBtc: nullableDecimal(value.estimatedBtc, 'estimatedBtc'),
     complete: flag(value.complete, 'complete'),
+  };
+}
+
+export function decodeResetQuota(body: unknown): PaperResetQuota {
+  const value = record(body, 'quota');
+  return {
+    tier: text(value.tier, 'tier'),
+    allowed: integer(value.allowed, 'allowed'),
+    used: integer(value.used, 'used'),
+    remaining: integer(value.remaining, 'remaining'),
+    periodStart: nullableInstant(value.periodStart, 'periodStart'),
+  };
+}
+
+export function decodeWalletReset(body: unknown): PaperWalletReset {
+  const value = record(body, 'reset');
+  return {
+    spot: decodeWallet(value.spot),
+    futures: decodeWallet(value.futures),
+    quota: decodeResetQuota(value.quota),
   };
 }
 

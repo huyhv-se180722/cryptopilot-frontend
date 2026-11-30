@@ -84,6 +84,10 @@ export const vi: PartialCopy = {
     MSG63:
       'Giao dịch trên {market} đang tạm dừng từ {since} ({state}). Vui lòng thử lại khi thị trường mở lại.',
     MSG64: 'Không được phép thay đổi trạng thái tài khoản này.',
+    MSG65:
+      'Gói {plan} của bạn được cấp mà không qua thanh toán nên không có kỳ gói để tính số lần đặt lại ví demo.',
+    MSG58:
+      'Cặp này đang được dùng trên tài khoản demo: hãy đóng vị thế hoặc lệnh đang mở, hoặc kết thúc plan khác trên cặp này, rồi kích hoạt lại.',
     MSG56:
       'Bài viết đang được kiểm duyệt nên không thể xóa ảnh và video. Bạn vẫn có thể sửa nội dung hoặc thêm media.',
     MSG55:
@@ -630,6 +634,7 @@ export const vi: PartialCopy = {
     activate: 'Kích hoạt',
     cancel: 'Hủy plan',
     keepPlan: 'Giữ plan',
+    manageOnTrade: 'Quản lý ở màn hình giao dịch',
     inputsTitle: 'Thông số plan',
     entryType: 'Loại lệnh vào',
     entryPrice: 'Giá vào',
@@ -668,9 +673,9 @@ export const vi: PartialCopy = {
     feeShare: 'Tỷ trọng so với rủi ro',
     costsNote:
       'Lỗ thực tế và lợi nhuận / rủi ro sau phí đã tính phí vào lệnh, phí thoát lệnh ở mức cắt lỗ (hoặc chốt lời) và mức trượt giá đã cấu hình. Chưa tính funding và phí thanh lý.',
-    expectedFill: 'Giá khớp dự kiến',
+    expectedFill: 'Giá khớp ước tính (có trượt giá)',
     expectedFillNote:
-      'Giá hiện tại cộng thêm mức trượt giá đã cấu hình; khối lượng vị thế được tính theo giá này.',
+      'Giá hiện tại cộng thêm mức trượt giá đã cấu hình; khối lượng vị thế được tính theo giá này. Lệnh khớp trên tài khoản demo theo giá thị trường lúc đó nên có thể khác.',
     lineLiquidation: 'Thanh lý (ước tính)',
     chartUnlisted:
       'Không có biểu đồ: cặp này không còn niêm yết trên thị trường của plan.',
@@ -767,6 +772,8 @@ export const vi: PartialCopy = {
     provisionalHint:
       'Còn thiếu một lần tất toán funding; lãi/lỗ ròng sẽ là số cuối cùng khi có kết quả.',
     blockedHint: 'Hãy sửa plan để xử lý các cảnh báo chặn.',
+    futuresMarginNote:
+      'Kích hoạt sẽ đặt cặp này sang ký quỹ cô lập với đòn bẩy của plan trên tài khoản demo.',
     notFound: 'Không tìm thấy plan này. Có thể plan thuộc tài khoản khác.',
     createTitle: 'Plan giao dịch mới',
     createNoPairs: 'Chưa có cặp Spot nào được bật nên chưa thể tạo plan.',
@@ -873,6 +880,8 @@ export const vi: PartialCopy = {
     journalNet: 'Lãi/lỗ ròng',
     journalProvisional: 'Tạm tính: có thể còn thiếu một lần tất toán funding.',
     journalManual: 'Thủ công',
+    journalDemoOrder: 'Lệnh demo',
+    journalNoStopLoss: 'Không SL',
     journalEntryAt: 'Vào {price}',
     journalExitAt: 'Thoát {price}',
     journalOpenTrade: 'Mở plan của giao dịch {symbol} này',
@@ -1201,6 +1210,7 @@ export const vi: PartialCopy = {
     incomeCommission: 'Phí giao dịch',
     incomeLiquidationFee: 'Phí thanh lý',
     incomeInsurance: 'Quỹ bảo hiểm bù lỗ',
+    incomeReset: 'Đặt lại ví',
     reasonManual: 'Lệnh',
     reasonTakeProfit: 'Chốt lời',
     reasonStopLoss: 'Cắt lỗ',
@@ -1526,6 +1536,24 @@ export const vi: PartialCopy = {
     transferMax: 'Tối đa',
     transferSubmit: 'Chuyển',
     transferDone: 'Đã chuyển {amount} USDT sang {wallet}.',
+    reset: 'Đặt lại',
+    resetTitle: 'Đặt lại ví demo',
+    resetIntro:
+      'Cả ví Spot và ví Futures sẽ trở về số vốn ban đầu khi mở tài khoản demo, tính là một lần đặt lại. Lệnh, giao dịch, vị thế và nhật ký vẫn được giữ trong lịch sử.',
+    resetBlocked:
+      'Hãy hủy các lệnh đang chờ của cả hai ví và đóng hết vị thế Futures trước.',
+    resetLeft: 'Còn {remaining}/{allowed} lần đặt lại trong kỳ gói này.',
+    resetFree:
+      'Đặt lại ví demo có trong gói PRO (5 lần mỗi kỳ) và PREMIUM (10 lần).',
+    resetSeePlans: 'Xem các gói',
+    resetSubmit: 'Đặt lại cả hai ví',
+    resetDone: 'Cả hai ví đã trở về số vốn ban đầu.',
+    resetOpenOrders:
+      '{wallet} còn lệnh đang chờ. Hãy hủy chúng trước; chưa ví nào bị đặt lại.',
+    resetOpenPositions: 'Bạn còn vị thế Futures đang mở. Hãy đóng chúng trước.',
+    resetLimit: 'Bạn đã dùng hết số lần đặt lại của kỳ gói này.',
+    resetNoPeriod:
+      'Gói của bạn được cấp mà không qua thanh toán nên không có kỳ gói để tính số lần đặt lại.',
     navLabel: 'Giao dịch demo',
     navSpot: 'Giao dịch Spot',
     navFutures: 'Giao dịch Futures',
@@ -1595,6 +1623,8 @@ export const vi: PartialCopy = {
     ledgerFUNDING_FEE: 'Phí funding',
     ledgerTRANSFER: 'Chuyển ví',
     ledgerLIQUIDATION_FEE: 'Phí thanh lý',
+    ledgerINSURANCE_COVER: 'Quỹ bảo hiểm bù lỗ',
+    ledgerRESET: 'Đặt lại ví',
     filtersLabel: 'Bộ lọc',
     filterAll: 'Tất cả',
     filterWallet: 'Ví',
@@ -1712,9 +1742,10 @@ export const vi: PartialCopy = {
     marketspot: 'Spot',
     marketfutures: 'Futures',
     source: 'Nguồn',
-    sourceSIMULATED: 'Mô phỏng',
+    sourceSIMULATED: 'Plan',
+    sourceDEMO_ORDER: 'Lệnh demo',
     sourceMANUAL: 'Thủ công',
-    sourceALL: 'Mô phỏng và thủ công',
+    sourceALL: 'Tất cả nguồn',
     pair: 'Cặp',
     pairAll: 'Mọi cặp',
     strategy: 'Chiến lược',

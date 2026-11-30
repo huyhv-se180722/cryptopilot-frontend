@@ -104,7 +104,9 @@ import type {
   PaperLedgerQuery,
   PaperOrder,
   PaperPage,
+  PaperResetQuota,
   PaperTransfer,
+  PaperWalletReset,
   PaperWallet,
   PaperWalletType,
   PlacePaperOrder,
@@ -405,6 +407,15 @@ export interface PaperTradingService {
     amount: string;
     clientTransferId: string;
   }): Promise<PaperTransfer>;
+  /**
+   * Sets both wallets, Spot and Futures, back to their opening grants in one
+   * go (D-86, Q-T5 revised): PRO and PREMIUM a few times per paid period,
+   * counted once; refused, with neither wallet changed, while either wallet
+   * has a working order or the Futures wallet an open position.
+   */
+  resetWallets(): Promise<PaperWalletReset>;
+  /** The demo wallet resets of the current paid period. */
+  resetQuota(signal?: AbortSignal): Promise<PaperResetQuota>;
   /** Transfers between the wallets, newest first. */
   transfers(
     query: { page: number; pageSize: number },

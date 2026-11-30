@@ -172,6 +172,11 @@ export interface SetupScore {
   timeframe: CandleTimeframe;
   openTime: ISODateTime | null;
   components: ComponentScores;
+  /**
+   * The server left the components out for the caller's plan (CR-08):
+   * shown locked with MSG29 even when the session does not know the plan.
+   */
+  componentsLocked: boolean;
   /** Futures only; null when the score is insufficient. */
   dominantSide?: DominantSide | null;
 }
@@ -402,6 +407,11 @@ export interface PlanPosition {
   levelWarnings: readonly PlanWarning[];
   /** The first 1-minute candle the current levels act on; null if never changed. */
   levelsEffectiveFrom: ISODateTime | null;
+  /**
+   * The plan was carried out with paper orders (RF-33): the position is held
+   * on the demo account; close and level changes still work from the plan detail.
+   */
+  onDemoAccount: boolean;
 }
 
 /**
@@ -589,7 +599,8 @@ export interface JournalTrade {
   pairId: string;
   market: MarketType;
   direction: PlanDirection;
-  source: 'SIMULATED' | 'MANUAL';
+  /** SIMULATED: a plan's order; DEMO_ORDER: a paper order placed directly (RF-35); MANUAL: entered by hand. */
+  source: 'SIMULATED' | 'MANUAL' | 'DEMO_ORDER';
   status: PositionStatus;
   leverage: number | null;
   entryPrice: Decimal;
@@ -708,7 +719,7 @@ export interface ManualTradeInput {
   lessonsLearned: string | null;
   mistakes: string | null;
 }
-export type PerformanceSource = 'SIMULATED' | 'MANUAL' | 'ALL';
+export type PerformanceSource = 'SIMULATED' | 'DEMO_ORDER' | 'MANUAL' | 'ALL';
 /** The filters of every `/journal/performance/*` read (SCR-23, UC-25). */
 export interface PerformanceFilter {
   /** First day counted, `yyyy-MM-dd` in UTC+7; absent from the first trade. */
@@ -1723,6 +1734,22 @@ export interface PaperWallet {
   /** False when some balance had no price, so the estimates leave it out. */
   complete: boolean;
 }
+/** The demo wallet resets of the current paid period (D-86, Q-T5 revised). */
+export interface PaperResetQuota {
+  tier: string;
+  /** 0 on FREE. */
+  allowed: number;
+  used: number;
+  remaining: number;
+  /** The last payment for a subscription; null on FREE. */
+  periodStart: ISODateTime | null;
+}
+/** Both wallets just reset to their opening grants, counted once. */
+export interface PaperWalletReset {
+  spot: PaperWallet;
+  futures: PaperWallet;
+  quota: PaperResetQuota;
+}
 export interface PaperTransfer {
   transferId: string;
   clientTransferId: string;
@@ -1931,7 +1958,9 @@ export type PaperLedgerType =
   | 'REALIZED_PNL'
   | 'FUNDING_FEE'
   | 'TRANSFER'
-  | 'LIQUIDATION_FEE';
+  | 'LIQUIDATION_FEE'
+  | 'INSURANCE_COVER'
+  | 'RESET';
 /** One change of a balance: the transaction history. */
 export interface PaperLedgerEntry {
   entryId: string;
@@ -1943,7 +1972,15 @@ export interface PaperLedgerEntry {
   /** The balance's total after it. */
   balanceAfter: Decimal;
   /** USER: the opening grant, which points at the Trader (D-117). */
-  refType: 'ORDER' | 'FILL' | 'TRANSFER' | 'USER' | null;
+  refType:
+    | 'ORDER'
+    | 'FILL'
+    | 'TRANSFER'
+    | 'USER'
+    | 'POSITION'
+    | 'FUNDING'
+    | 'RESET'
+    | null;
   refId: string | null;
   createdAt: ISODateTime;
 }

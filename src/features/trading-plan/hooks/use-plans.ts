@@ -147,6 +147,9 @@ export function usePlanActions(id: string) {
     (plan: TradingPlan) => {
       client.setQueryData(detailKey(id), plan);
       void client.invalidateQueries({ queryKey: LIST_KEY });
+      // RF-33: activating places the plan's paper orders and cancelling an
+      // active plan takes them back, so the demo account is read again.
+      void client.invalidateQueries({ queryKey: ['paper'] });
       return plan;
     },
     [client, id],

@@ -149,6 +149,79 @@ describe('Demo wallet page (TR-F3)', () => {
     const transfers = await screen.findByRole('region', { name: 'Transfers' });
     await waitFor(() => expect(transfers.textContent).toContain('100'));
   });
+
+  it('resets both wallets to their opening funds and counts one reset (D-86, Q-T5 revised)', async () => {
+    const { paperTrading, user } = await setup(
+      <TradeWalletPage />,
+      '/trade/wallet',
+    );
+    await paperTrading.transfer({
+      asset: 'USDT',
+      from: 'SPOT',
+      amount: '1000',
+      clientTransferId: 't-reset',
+    });
+    await user.click(await screen.findByRole('button', { name: 'Reset' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Reset the demo wallets',
+    });
+    await waitFor(() =>
+      expect(within(dialog).getByTestId('reset-left').textContent).toBe(
+        '5 of 5 resets left in this paid period.',
+      ),
+    );
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Reset wallets' }),
+    );
+
+    await waitFor(async () => {
+      const spot = await paperTrading.getWallet('SPOT');
+      expect(
+        spot.balances.find((balance) => balance.asset === 'USDT')?.total,
+      ).toBe('10000');
+    });
+    expect((await paperTrading.resetQuota()).remaining).toBe(4);
+    const futures = await paperTrading.getWallet('FUTURES');
+    expect(
+      futures.balances.find((balance) => balance.asset === 'USDT')?.total,
+    ).toBe('5000');
+    const ledger = await paperTrading.ledger({ page: 1, pageSize: 20 });
+    expect(ledger.items[0]?.type).toBe('RESET');
+  });
+
+  it('names the wallet whose working orders block the reset of both', async () => {
+    const { paperTrading, user } = await setup(
+      <TradeWalletPage />,
+      '/trade/wallet',
+    );
+    await paperTrading.placeOrder({
+      pairId: BTC_ID,
+      market: 'spot',
+      side: 'BUY',
+      type: 'LIMIT',
+      timeInForce: 'GTC',
+      price: '50000',
+      quantity: '0.01',
+      clientOrderId: 'o-reset',
+    });
+    await user.click(await screen.findByRole('button', { name: 'Reset' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Reset the demo wallets',
+    });
+    await waitFor(() =>
+      expect(within(dialog).getByTestId('reset-left')).toBeTruthy(),
+    );
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Reset wallets' }),
+    );
+
+    await waitFor(() =>
+      expect(dialog.textContent).toContain(
+        'The Spot wallet has working orders. Cancel them first; neither wallet was reset.',
+      ),
+    );
+    expect((await paperTrading.resetQuota()).used).toBe(0);
+  });
 });
 
 describe('Demo orders page (TR-F3)', () => {

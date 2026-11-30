@@ -36,6 +36,8 @@ const LEDGER_TYPES: readonly PaperLedgerType[] = [
   'REALIZED_PNL',
   'FUNDING_FEE',
   'LIQUIDATION_FEE',
+  'INSURANCE_COVER',
+  'RESET',
 ];
 
 /** An amount as stored ("5000.00000000") without the zeros its scale adds: "5,000.00". */
