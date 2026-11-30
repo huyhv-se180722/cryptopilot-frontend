@@ -36,9 +36,15 @@ export function initials(name: string | null): string {
   return letters.join('') || '?';
 }
 
-/** A post was edited when its last change is a minute past its creation. */
-export function wasEdited(createdAt: string, updatedAt: string): boolean {
-  return Date.parse(updatedAt) - Date.parse(createdAt) > MINUTE;
+/**
+ * Edited when its author saved an edit a minute or more after creating it.
+ * Reads `editedAt`, never `updatedAt`, which moderation (hide, restore) also
+ * moves (OBS-5).
+ */
+export function wasEdited(createdAt: string, editedAt: string | null): boolean {
+  return (
+    editedAt !== null && Date.parse(editedAt) - Date.parse(createdAt) > MINUTE
+  );
 }
 
 export const memberPath = (userId: string) =>

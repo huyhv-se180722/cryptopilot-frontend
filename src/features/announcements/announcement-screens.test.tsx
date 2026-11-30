@@ -57,6 +57,7 @@ const base = {
   savedByMe: false,
   createdAt: '2026-10-23T05:00:00Z',
   updatedAt: '2026-10-23T05:00:00Z',
+  editedAt: null,
 };
 const summary: PostSummary = {
   ...base,

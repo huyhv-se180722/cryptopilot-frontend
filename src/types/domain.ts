@@ -934,7 +934,10 @@ interface PostBase {
   likedByMe: boolean;
   savedByMe: boolean;
   createdAt: ISODateTime;
+  /** Any change, moderation included: not the "edited" label. */
   updatedAt: ISODateTime;
+  /** When the author last saved an edit, or null if never (OBS-5). */
+  editedAt: ISODateTime | null;
 }
 /** A feed card (SCR-24): the start of the text and the first media. */
 export interface PostSummary extends PostBase {
@@ -1002,6 +1005,8 @@ export interface PostComment {
   mine: boolean;
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
+  /** When the author last changed the text, or null if never (OBS-5). */
+  editedAt: ISODateTime | null;
   replies: readonly PostComment[];
 }
 export interface CommentPage {

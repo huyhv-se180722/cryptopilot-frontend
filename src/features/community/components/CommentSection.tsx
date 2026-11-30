@@ -352,8 +352,7 @@ function CommentItem({
             className="text-xs text-muted-x"
           >
             {postAge(copy, comment.createdAt)}
-            {wasEdited(comment.createdAt, comment.updatedAt) &&
-              ' · ' + c.edited}
+            {wasEdited(comment.createdAt, comment.editedAt) && ' · ' + c.edited}
           </time>
         </div>
         {editing ? (

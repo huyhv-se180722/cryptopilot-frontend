@@ -150,7 +150,7 @@ export function PostByline({
     | 'officialCategory'
     | 'status'
     | 'createdAt'
-    | 'updatedAt'
+    | 'editedAt'
   >;
   pinned?: boolean;
   /** The Follow button; absent on the reader's own and official posts. */
@@ -200,10 +200,10 @@ export function PostByline({
           >
             {postAge(copy, post.createdAt)}
           </time>
-          {wasEdited(post.createdAt, post.updatedAt) && (
+          {wasEdited(post.createdAt, post.editedAt) && (
             <span
               className="shrink-0 text-xs text-muted-dim"
-              title={formatInstantUtc(post.updatedAt)}
+              title={formatInstantUtc(post.editedAt ?? post.createdAt)}
             >
               · {c.edited}
             </span>
