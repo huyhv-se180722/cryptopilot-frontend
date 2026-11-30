@@ -20,7 +20,7 @@ import {
 } from '../../features/community/hooks/use-community';
 import { useMarketPairs } from '../../features/market/hooks/use-market-data';
 import { useCopy } from '../../hooks/use-copy';
-import { useFeature } from '../../hooks/use-entitlement';
+import { usePlanFeature } from '../../hooks/use-entitlement';
 import { useToast } from '../../hooks/use-toast';
 import { errorText, messageText } from '../../i18n/messages';
 import type { PostDetail, PostDraft } from '../../types/domain';
@@ -68,8 +68,8 @@ function Editor({ post }: { post?: PostDetail }) {
   const navigate = useNavigate();
   const { show } = useToast();
   const save = useSavePost(post?.id);
-  // Unknown entitlements leave the choice to the backend (MSG29).
-  const videoAllowed = useFeature('VIDEO_POST') !== 'locked';
+  // Locked on a plan without video (BR-43); unknown leaves it to MSG29.
+  const videoAllowed = usePlanFeature('VIDEO_POST') !== 'locked';
   const spot = useMarketPairs('spot');
   const futures = useMarketPairs('futures');
   const coins = useMemo(() => {

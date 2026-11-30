@@ -12,11 +12,12 @@ export const BILLING_KEY = ['billing'] as const;
 export const POLL_EVERY_MS = 5_000;
 export const POLL_LIMIT_MS = 120_000;
 
-export function usePackages() {
+export function usePackages(enabled = true) {
   const { subscription } = useServices();
   return useQuery({
     queryKey: [...BILLING_KEY, 'packages'],
     queryFn: ({ signal }) => subscription.packages(signal),
+    enabled,
   });
 }
 
@@ -28,11 +29,12 @@ export function useGateways() {
   });
 }
 
-export function useCurrentSubscription() {
+export function useCurrentSubscription(enabled = true) {
   const { subscription } = useServices();
   return useQuery({
     queryKey: [...BILLING_KEY, 'current'],
     queryFn: ({ signal }) => subscription.current(signal),
+    enabled,
   });
 }
 

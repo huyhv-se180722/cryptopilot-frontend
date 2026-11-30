@@ -7,6 +7,7 @@ import { PostEditorPage } from '../../pages/trader/PostEditorPage';
 import type { CommunityService } from '../../services/api/contracts';
 import { createPendingCommunityService } from '../../services/api/community';
 import { createPendingMarketService } from '../../services/api/market';
+import { createPendingSubscriptionService } from '../../services/api/subscription';
 import type {
   FeedQuery,
   Session,
@@ -449,6 +450,58 @@ describe('video in the Post dialog', () => {
       'Video posts need a paid plan.',
     );
     expect(upload).not.toHaveBeenCalled();
+  });
+
+  it('is locked on Free when only billing knows the plan (session unknown)', async () => {
+    const plan = (tier: 'FREE' | 'PRO', videoPost: boolean) => ({
+      code: tier,
+      name: tier,
+      tier,
+      price: '0',
+      currency: 'VND',
+      durationDays: null,
+      purchasable: false,
+      futuresAnalysis: false,
+      scoreComponents: false,
+      activePlanMax: null,
+      watchlistMax: null,
+      activeAlertMax: null,
+      indicatorAlert: false,
+      externalAlertChannels: false,
+      advancedPerformance: false,
+      newsAiInsight: false,
+      aiDailyQuota: 0,
+      aiPerformanceContext: false,
+      videoPost,
+    });
+    const user = userEvent.setup();
+    await renderRoutes(
+      [page('/community', <CommunityPage />)],
+      '/community',
+      withPlan({ ...testTrader, entitlements: 'unknown' }),
+      {
+        community: community({}),
+        subscription: {
+          ...createPendingSubscriptionService(),
+          packages: async () => [plan('FREE', false), plan('PRO', true)],
+          current: async () => ({
+            tier: 'FREE',
+            packageCode: null,
+            packageName: null,
+            startAt: null,
+            endAt: null,
+            carriedValueVnd: null,
+            bonusDays: null,
+          }),
+        },
+      },
+    );
+    await user.click(await screen.findByRole('button', { name: 'New post' }));
+    const dialog = screen.getByRole('dialog', { name: 'Post' });
+    const locked = await within(dialog).findByRole('button', {
+      name: 'Add video — Video posts need a paid plan.',
+    });
+    expect(locked.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('uploads one video on PRO and publishes it, with images then barred', async () => {

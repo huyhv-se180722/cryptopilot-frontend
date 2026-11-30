@@ -20,7 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../../hooks/use-auth';
-import { useFeature } from '../../../hooks/use-entitlement';
+import { usePlanFeature } from '../../../hooks/use-entitlement';
 import { useCopy } from '../../../hooks/use-copy';
 import { useToast } from '../../../hooks/use-toast';
 import { formatCopy } from '../../../i18n/copy';
@@ -145,9 +145,9 @@ function Composer({
   const upload = useMediaUpload();
   const files = useRef<HTMLInputElement>(null);
   const videoFile = useRef<HTMLInputElement>(null);
-  // Video posts are a paid feature (PRO, PREMIUM); unknown entitlements leave
-  // the choice to the backend (MSG29), as in the full editor.
-  const videoAllowed = useFeature('VIDEO_POST') !== 'locked';
+  // Video posts follow the plan (BR-43), read from billing: locked on FREE;
+  // a plan not known yet leaves the choice to the backend (MSG29).
+  const videoAllowed = usePlanFeature('VIDEO_POST') !== 'locked';
   const text = useRef<HTMLTextAreaElement>(null);
   const listId = useId();
   const [caret, setCaret] = useState(0);

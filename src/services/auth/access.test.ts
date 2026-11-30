@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import type { PlanEntitlements, Session } from '../../types/domain';
-import { canAccessRole, featureAccess, planLimit } from './access';
+import type {
+  CurrentSubscription,
+  PlanEntitlements,
+  Session,
+  SubscriptionPackage,
+} from '../../types/domain';
+import {
+  canAccessRole,
+  featureAccess,
+  packageFeatureAccess,
+  planLimit,
+} from './access';
 
 /** Test-only plans, never imported by application modules. */
 const free: PlanEntitlements = {
@@ -63,5 +73,70 @@ describe('plan tier gates (ADR-009)', () => {
   });
   it('keeps the plan independent of role access', () => {
     expect(canAccessRole(session(free), ['Trader'])).toBe(true);
+  });
+});
+
+describe('feature access from the billing plan', () => {
+  const pkg = (
+    code: string,
+    tier: SubscriptionPackage['tier'],
+    videoPost: boolean,
+  ): SubscriptionPackage => ({
+    code,
+    name: code,
+    tier,
+    price: '0',
+    currency: 'VND',
+    durationDays: tier === 'FREE' ? null : 30,
+    purchasable: tier !== 'FREE',
+    futuresAnalysis: false,
+    scoreComponents: false,
+    activePlanMax: null,
+    watchlistMax: null,
+    activeAlertMax: null,
+    indicatorAlert: false,
+    externalAlertChannels: false,
+    advancedPerformance: false,
+    newsAiInsight: false,
+    aiDailyQuota: 0,
+    aiPerformanceContext: false,
+    videoPost,
+  });
+  const packages = [pkg('FREE', 'FREE', false), pkg('PRO_M', 'PRO', true)];
+  const plan = (
+    tier: CurrentSubscription['tier'],
+    packageCode: string | null,
+  ): CurrentSubscription => ({
+    tier,
+    packageCode,
+    packageName: packageCode,
+    startAt: null,
+    endAt: null,
+    carriedValueVnd: null,
+    bonusDays: null,
+  });
+
+  it('locks a feature the FREE package lacks', () => {
+    expect(
+      packageFeatureAccess(plan('FREE', null), packages, 'VIDEO_POST'),
+    ).toBe('locked');
+  });
+  it('allows a feature of the held package', () => {
+    expect(
+      packageFeatureAccess(plan('PRO', 'PRO_M'), packages, 'VIDEO_POST'),
+    ).toBe('allowed');
+  });
+  it('stays unknown before both reads load', () => {
+    expect(packageFeatureAccess(undefined, packages, 'VIDEO_POST')).toBe(
+      'unknown',
+    );
+    expect(
+      packageFeatureAccess(plan('FREE', null), undefined, 'VIDEO_POST'),
+    ).toBe('unknown');
+  });
+  it('stays unknown for a held package the list does not show', () => {
+    expect(
+      packageFeatureAccess(plan('PRO', 'PRO_OLD'), packages, 'VIDEO_POST'),
+    ).toBe('unknown');
   });
 });
