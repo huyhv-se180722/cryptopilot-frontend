@@ -7,7 +7,14 @@ import {
   type KeyboardEvent,
 } from 'react';
 import { Link } from 'react-router-dom';
-import { ImagePlus, Loader2, Lock, Video, X } from 'lucide-react';
+import {
+  Image as ImageIcon,
+  ImagePlus,
+  Loader2,
+  Lock,
+  Video,
+  X,
+} from 'lucide-react';
 import { Alert as Banner } from '../../../components/feedback/States';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
@@ -33,6 +40,7 @@ import type {
 } from '../../../types/domain';
 import { classNames } from '../../../utils/class-names';
 import { useMediaUpload } from '../hooks/use-community';
+import type { ComposerDraft } from './composer-draft';
 
 const TITLE = { min: 5, max: 150 };
 const CONTENT_MAX = 10_000;
@@ -75,6 +83,7 @@ type FieldErrors = Partial<Record<Field, string | undefined>>;
 export function PostForm({
   post,
   initialCoins = [],
+  initialDraft,
   official = false,
   videoAllowed,
   coinSuggestions,
@@ -85,6 +94,8 @@ export function PostForm({
   post?: PostDetail;
   /** Coin tags of a new post opened from a coin's page (SCR-10, SCR-11). */
   initialCoins?: readonly string[];
+  /** A new post's text, stance and uploaded images from the Post dialog. */
+  initialDraft?: Omit<ComposerDraft, 'coins'>;
   /** An announcement of the administration console (UC-44). */
   official?: boolean;
   videoAllowed: boolean;
@@ -101,11 +112,13 @@ export function PostForm({
   const [category, setCategory] = useState<OfficialCategory>(
     post?.officialCategory ?? 'ANNOUNCEMENT',
   );
-  const [title, setTitle] = useState(post?.title ?? '');
-  const [content, setContent] = useState(post?.content ?? '');
+  const [title, setTitle] = useState(post?.title ?? initialDraft?.title ?? '');
+  const [content, setContent] = useState(
+    post?.content ?? initialDraft?.content ?? '',
+  );
   const [market, setMarket] = useState<MarketType | ''>(post?.market ?? '');
   const [sentiment, setSentiment] = useState<PostSentiment | ''>(
-    post?.sentiment ?? '',
+    post?.sentiment ?? initialDraft?.sentiment ?? '',
   );
   const [coins, setCoins] = useState<string[]>([
     ...(post?.coins ?? initialCoins),
@@ -124,7 +137,20 @@ export function PostForm({
         error: null,
         owned: false,
         controller: null,
-      })) ?? [],
+      })) ??
+      initialDraft?.media.map((m) => ({
+        key: m.ref.publicId,
+        name: m.ref.publicId.split('/').pop() ?? m.ref.publicId,
+        kind: m.ref.kind,
+        preview: m.preview,
+        status: 'ready',
+        progress: 1,
+        ref: m.ref,
+        error: null,
+        owned: m.preview?.startsWith('blob:') ?? false,
+        controller: null,
+      })) ??
+      [],
   );
   const [errors, setErrors] = useState<FieldErrors>({});
   const [notice, setNotice] = useState<string | null>(null);
@@ -506,6 +532,20 @@ export function PostForm({
                         src={item.preview}
                         alt=""
                         className="size-full object-cover"
+                        // A preview handed over by the Post dialog is gone after a reload.
+                        onError={() =>
+                          setMedia((items) =>
+                            items.map((m) =>
+                              m.key === item.key ? { ...m, preview: null } : m,
+                            ),
+                          )
+                        }
+                      />
+                    ) : item.kind === 'IMAGE' ? (
+                      <ImageIcon
+                        size={22}
+                        aria-hidden="true"
+                        className="text-muted"
                       />
                     ) : (
                       <Video

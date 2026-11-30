@@ -7,27 +7,35 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react';
-import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   ImagePlus,
   Loader2,
+  Lock,
   Maximize2,
   Smile,
   TrendingDown,
   TrendingUp,
+  Video,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../../hooks/use-auth';
+import { useFeature } from '../../../hooks/use-entitlement';
 import { useCopy } from '../../../hooks/use-copy';
 import { useToast } from '../../../hooks/use-toast';
 import { formatCopy } from '../../../i18n/copy';
 import { errorText } from '../../../i18n/messages';
 import { problemOf } from '../../../services/api/errors';
-import type { PostMediaRef, PostSentiment } from '../../../types/domain';
+import type {
+  PostMediaKind,
+  PostMediaRef,
+  PostSentiment,
+} from '../../../types/domain';
 import { classNames } from '../../../utils/class-names';
 import { toFixedDecimal } from '../../../utils/decimal-format';
 import { useMediaUpload, useSavePost } from '../hooks/use-community';
 import { useCoinPrices } from './coin-prices';
+import { composerDraftState } from './composer-draft';
 import { cashtagsOf, handleOf } from './post-format';
 import { AuthorAvatar } from './PostParts';
 
@@ -36,6 +44,7 @@ const CONTENT_MAX = 10_000;
 const COINS_MAX = 5;
 const IMAGES_MAX = 4;
 const IMAGE_TYPES = 'image/jpeg,image/png,image/webp';
+const VIDEO_TYPES = 'video/mp4,video/webm';
 const SUGGESTIONS_MAX = 8;
 /** The cashtag being typed right before the caret: `$` and 0-10 letters. */
 const TYPING_TAG = /(^|[^A-Za-z0-9$])\$([A-Za-z0-9]{0,10})$/;
@@ -43,6 +52,7 @@ const EMOJIS = ['🚀', '📈', '📉', '🔥', '💎', '🐂', '🐻', '👀', 
 
 interface Upload {
   key: string;
+  kind: PostMediaKind;
   preview: string;
   progress: number;
   ref: PostMediaRef | null;
@@ -53,8 +63,9 @@ interface Upload {
 /**
  * The Post dialog of CoinMarketCap Community (SCR-26 in short, D-99): the
  * title the author writes, the text, Bullish or Bearish, up to four
- * images and emoji. Coins are the `$` cashtags of the text. A video, a
- * market or more room is in the full editor.
+ * images or one video (PRO and PREMIUM; locked on Free) and emoji. Coins
+ * are the `$` cashtags of the text. A market or more room is in the full
+ * editor.
  */
 export function PostComposerDialog({
   open,
@@ -104,6 +115,7 @@ export function PostComposerDialog({
       </div>
       {open && (
         <Composer
+          onExpand={onClose}
           onDone={() => {
             onClose();
             onPublished?.();
@@ -114,7 +126,15 @@ export function PostComposerDialog({
   );
 }
 
-function Composer({ onDone }: { onDone: () => void }) {
+function Composer({
+  onDone,
+  onExpand,
+}: {
+  onDone: () => void;
+  /** After the draft went to the full editor: closes the dialog. */
+  onExpand: () => void;
+}) {
+  const navigate = useNavigate();
   const copy = useCopy();
   const c = copy.community;
   const f = c.form;
@@ -124,6 +144,10 @@ function Composer({ onDone }: { onDone: () => void }) {
   const save = useSavePost();
   const upload = useMediaUpload();
   const files = useRef<HTMLInputElement>(null);
+  const videoFile = useRef<HTMLInputElement>(null);
+  // Video posts are a paid feature (PRO, PREMIUM); unknown entitlements leave
+  // the choice to the backend (MSG29), as in the full editor.
+  const videoAllowed = useFeature('VIDEO_POST') !== 'locked';
   const text = useRef<HTMLTextAreaElement>(null);
   const listId = useId();
   const [caret, setCaret] = useState(0);
@@ -140,6 +164,10 @@ function Composer({ onDone }: { onDone: () => void }) {
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [emoji, setEmoji] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // An expand that would drop running or failed uploads asks once first.
+  const [expandWarned, setExpandWarned] = useState(false);
+  // Previews handed to the full editor, which releases them instead.
+  const handedOver = useRef(new Set<string>());
 
   // Object URLs are released when the dialog closes.
   const live = useRef(uploads);
@@ -149,6 +177,7 @@ function Composer({ onDone }: { onDone: () => void }) {
   useEffect(
     () => () => {
       for (const item of live.current) {
+        if (handedOver.current.has(item.key)) continue;
         item.controller.abort();
         URL.revokeObjectURL(item.preview);
       }
@@ -160,6 +189,7 @@ function Composer({ onDone }: { onDone: () => void }) {
   const coins =
     quotes.size === 0 ? tagged : tagged.filter((coin) => quotes.has(coin));
   const uploading = uploads.some((u) => !u.ref && !u.error);
+  const hasVideo = uploads.some((u) => u.kind === 'VIDEO');
 
   // The coins offered while a `$` tag is typed: listed Spot coins whose
   // symbol or name starts with what follows the `$`.
@@ -230,21 +260,24 @@ function Composer({ onDone }: { onDone: () => void }) {
     );
   }
 
-  function addFiles(list: FileList | null) {
-    if (!list) return;
-    const room = IMAGES_MAX - uploads.length;
-    if (list.length > room) setError(f.tooManyImages);
+  /** A post holds up to four images or one video, never both (BR-44). */
+  function addFiles(list: FileList | null, kind: PostMediaKind = 'IMAGE') {
+    if (!list || list.length === 0) return;
+    if (kind === 'VIDEO' ? uploads.length > 0 : hasVideo)
+      return setError(f.mixNotAllowed);
+    const room = kind === 'VIDEO' ? 1 : IMAGES_MAX - uploads.length;
+    if (kind === 'IMAGE' && list.length > room) setError(f.tooManyImages);
     for (const file of [...list].slice(0, Math.max(0, room))) {
       const key = crypto.randomUUID();
       const controller = new AbortController();
       const preview = URL.createObjectURL(file);
       setUploads((items) => [
         ...items,
-        { key, preview, progress: 0, ref: null, error: null, controller },
+        { key, kind, preview, progress: 0, ref: null, error: null, controller },
       ]);
       upload(
         file,
-        'IMAGE',
+        kind,
         (share) => patch(key, { progress: share }),
         controller.signal,
       ).then(
@@ -299,6 +332,32 @@ function Composer({ onDone }: { onDone: () => void }) {
               : errorText(copy, result.error),
       );
     }
+  }
+
+  /** Opens /community/new with what was written here (title, text, stance, coins, uploaded images). */
+  function expand() {
+    const lost = uploads.some((u) => !u.ref);
+    if (lost && !expandWarned) {
+      setExpandWarned(true);
+      return setError(c.composerExpandDropsUploads);
+    }
+    const kept = uploads.filter((u) => u.ref);
+    // The editor draws an image preview; a video is shown by its icon there.
+    for (const u of kept) if (u.kind === 'IMAGE') handedOver.current.add(u.key);
+    navigate('/community/new', {
+      state: composerDraftState({
+        title,
+        content,
+        sentiment,
+        coins,
+        media: kept.flatMap((u) =>
+          u.ref
+            ? [{ ref: u.ref, preview: u.kind === 'IMAGE' ? u.preview : null }]
+            : [],
+        ),
+      }),
+    });
+    onExpand();
   }
 
   const stance = (value: PostSentiment) =>
@@ -445,13 +504,28 @@ function Composer({ onDone }: { onDone: () => void }) {
           {uploads.map((item) => (
             <li
               key={item.key}
-              className="relative overflow-hidden rounded-lg border border-line"
+              className={classNames(
+                'relative overflow-hidden rounded-lg border border-line',
+                item.kind === 'VIDEO' && 'col-span-4',
+              )}
             >
-              <img
-                src={item.preview}
-                alt=""
-                className="aspect-square w-full object-cover"
-              />
+              {item.kind === 'VIDEO' ? (
+                <video
+                  src={item.preview}
+                  muted
+                  controls
+                  playsInline
+                  preload="metadata"
+                  aria-label={f.addVideo}
+                  className="aspect-video w-full bg-black object-contain"
+                />
+              ) : (
+                <img
+                  src={item.preview}
+                  alt=""
+                  className="aspect-square w-full object-cover"
+                />
+              )}
               {!item.ref && !item.error && (
                 <span className="absolute inset-0 flex items-center justify-center bg-black/50 text-xs text-white">
                   <Loader2
@@ -549,12 +623,51 @@ function Composer({ onDone }: { onDone: () => void }) {
           type="button"
           aria-label={c.composerImage}
           title={c.composerImage}
-          disabled={uploads.length >= IMAGES_MAX}
+          disabled={hasVideo || uploads.length >= IMAGES_MAX}
           onClick={() => files.current?.click()}
           className="inline-flex size-9 items-center justify-center rounded-lg text-fg-2 hover:bg-raised disabled:opacity-40"
         >
           <ImagePlus size={19} aria-hidden="true" />
         </button>
+        <input
+          ref={videoFile}
+          type="file"
+          accept={VIDEO_TYPES}
+          hidden
+          onChange={(e) => {
+            addFiles(e.target.files, 'VIDEO');
+            e.target.value = '';
+          }}
+        />
+        {videoAllowed ? (
+          <button
+            type="button"
+            aria-label={f.addVideo}
+            title={f.addVideo}
+            disabled={uploads.length > 0}
+            onClick={() => videoFile.current?.click()}
+            className="inline-flex size-9 items-center justify-center rounded-lg text-fg-2 hover:bg-raised disabled:opacity-40"
+          >
+            <Video size={19} aria-hidden="true" />
+          </button>
+        ) : (
+          // Free plan: shown locked, as in the full editor (Video posts need a paid plan).
+          <button
+            type="button"
+            aria-label={f.addVideo + ' — ' + f.videoLocked}
+            aria-disabled="true"
+            title={f.videoLocked}
+            onClick={() => setError(f.videoLocked)}
+            className="relative inline-flex size-9 cursor-not-allowed items-center justify-center rounded-lg text-muted-x opacity-60"
+          >
+            <Video size={19} aria-hidden="true" />
+            <Lock
+              size={10}
+              aria-hidden="true"
+              className="absolute right-1 bottom-1"
+            />
+          </button>
+        )}
         <div className="relative">
           <button
             type="button"
@@ -584,14 +697,15 @@ function Composer({ onDone }: { onDone: () => void }) {
             </div>
           )}
         </div>
-        <Link
-          to="/community/new"
+        <button
+          type="button"
+          onClick={expand}
           title={c.composerFullEditor}
           aria-label={c.composerFullEditor}
           className="inline-flex size-9 items-center justify-center rounded-lg text-fg-2 hover:bg-raised"
         >
           <Maximize2 size={17} aria-hidden="true" />
-        </Link>
+        </button>
         <button
           type="submit"
           disabled={save.pending}
