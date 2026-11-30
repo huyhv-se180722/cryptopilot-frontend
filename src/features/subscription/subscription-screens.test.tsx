@@ -323,18 +323,36 @@ describe('Subscription screens', () => {
   });
 
   it('says a cancelled or failed gateway page at once, unless the order is paid', async () => {
-    const pending = billing({ order: async () => ORDER });
+    // DS-04b: a cancelled page asks the backend to cancel the order, which
+    // fails it once the gateway confirms; the order is not just read.
+    const cancelOrder = vi.fn(async () => ({
+      ...ORDER,
+      status: 'FAILED' as const,
+    }));
+    const read = vi.fn(async () => ORDER);
     const cancelled = await renderRoutes(
       [page('/subscription/payment-result', <PaymentResultPage />)],
       '/subscription/payment-result?orderCode=CP1&result=cancelled',
       trader(),
-      { subscription: pending },
+      { subscription: billing({ order: read, cancelOrder }) },
     );
     expect(await screen.findByText('You cancelled the payment')).toBeTruthy();
     expect(
       screen.queryByText('Waiting for the payment confirmation'),
     ).toBeNull();
+    expect(cancelOrder).toHaveBeenCalledWith('CP1');
+    expect(read).not.toHaveBeenCalled();
     cancelled.unmount();
+
+    // The gateway would not cancel: the order stays PENDING, still cancelled.
+    const refused = await renderRoutes(
+      [page('/subscription/payment-result', <PaymentResultPage />)],
+      '/subscription/payment-result?orderCode=CP1&result=cancelled',
+      trader(),
+      { subscription: billing({ cancelOrder: async () => ORDER }) },
+    );
+    expect(await screen.findByText('You cancelled the payment')).toBeTruthy();
+    refused.unmount();
 
     const failed = await renderRoutes(
       [page('/subscription/payment-result', <PaymentResultPage />)],
@@ -352,7 +370,7 @@ describe('Subscription screens', () => {
       trader(),
       {
         subscription: billing({
-          order: async () => ({
+          cancelOrder: async () => ({
             ...ORDER,
             status: 'PAID',
             paidAt: ORDER.createdAt,

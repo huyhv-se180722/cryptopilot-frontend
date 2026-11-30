@@ -910,6 +910,12 @@ export interface SubscriptionService {
     signal?: AbortSignal,
   ): Promise<SubscriptionOrderPage>;
   order(orderCode: string, signal?: AbortSignal): Promise<SubscriptionOrder>;
+  /**
+   * The Trader cancelled the gateway's page (DS-04b): the backend asks the
+   * gateway, cancels the order there and returns it, FAILED once nothing is
+   * payable. Repeating it changes nothing.
+   */
+  cancelOrder(orderCode: string): Promise<SubscriptionOrder>;
   current(signal?: AbortSignal): Promise<CurrentSubscription>;
 }
 export type AdminService = ReadService<AdminLog>;
