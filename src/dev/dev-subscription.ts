@@ -169,6 +169,15 @@ export function createDevelopmentSubscription(
         total: items.length,
       };
     },
+    async cancelOrder(orderCode) {
+      await pause();
+      const found = orders.get(orderCode);
+      if (!found) refuse(404, 'RESOURCE_NOT_FOUND', 'MSG41');
+      if (found.status !== 'PENDING') return found;
+      const failed: SubscriptionOrder = { ...found, status: 'FAILED' };
+      orders.set(orderCode, failed);
+      return failed;
+    },
     async order(orderCode) {
       await pause();
       const found = orders.get(orderCode);

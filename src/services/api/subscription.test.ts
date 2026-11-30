@@ -111,6 +111,13 @@ describe('Subscription adapter', () => {
     expect(one.calls[0]?.url.pathname).toBe(
       '/api/v1/billing/orders/CP261108075702XL4O',
     );
+    const cancel = setup({ ...ORDER, status: 'FAILED' });
+    const cancelled = await cancel.billing.cancelOrder('CP261108075702XL4O');
+    expect(cancel.calls[0]?.url.pathname).toBe(
+      '/api/v1/billing/orders/CP261108075702XL4O/cancel',
+    );
+    expect(cancel.calls[0]?.init?.method).toBe('POST');
+    expect(cancelled.status).toBe('FAILED');
     const page = setup({ items: [ORDER], page: 2, pageSize: 20, total: 21 });
     const result = await page.billing.orders({ page: 2, pageSize: 20 });
     expect(page.calls[0]?.url.search).toBe('?page=2&pageSize=20');

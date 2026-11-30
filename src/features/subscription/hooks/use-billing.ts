@@ -46,14 +46,24 @@ export function useOrders(page: number, pageSize: number) {
 
 /**
  * One order, read again every 5 s while it is PENDING and `polling` holds
- * (SCR-31); a settled order is not asked for again.
+ * (SCR-31); a settled order is not asked for again. When the Trader
+ * `cancelled` the gateway's page, the order is cancelled instead of read
+ * (DS-04b): the backend confirms it with the gateway and returns the order.
  */
-export function useOrder(orderCode: string | null, polling: boolean) {
+export function useOrder(
+  orderCode: string | null,
+  polling: boolean,
+  cancelled = false,
+) {
   const { subscription } = useServices();
   return useQuery({
-    queryKey: [...BILLING_KEY, 'order', orderCode],
-    queryFn: ({ signal }) => subscription.order(orderCode ?? '', signal),
+    queryKey: [...BILLING_KEY, 'order', orderCode, cancelled],
+    queryFn: ({ signal }) =>
+      cancelled
+        ? subscription.cancelOrder(orderCode ?? '')
+        : subscription.order(orderCode ?? '', signal),
     enabled: orderCode !== null && orderCode !== '',
+    refetchOnWindowFocus: !cancelled,
     refetchInterval: (query) =>
       polling && isOpen(query.state.data) ? POLL_EVERY_MS : false,
   });

@@ -20,6 +20,7 @@ export function createPendingSubscriptionService(): SubscriptionService {
     createOrder: async () => integrationPending(),
     orders: async () => integrationPending(),
     order: async () => integrationPending(),
+    cancelOrder: async () => integrationPending(),
     current: async () => integrationPending(),
   };
 }
@@ -73,6 +74,12 @@ export function createHttpSubscriptionService(
         path: 'billing/orders/' + encodeURIComponent(orderCode),
         decode: decodeOrder,
         ...withSignal(signal),
+      }),
+    cancelOrder: (orderCode) =>
+      http.request({
+        path: 'billing/orders/' + encodeURIComponent(orderCode) + '/cancel',
+        method: 'POST',
+        decode: decodeOrder,
       }),
     current: (signal) =>
       http.request({

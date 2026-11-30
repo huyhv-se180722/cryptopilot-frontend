@@ -27,7 +27,10 @@ import { formatInstantLocal } from '../../utils/instant-format';
  * gateway's IPN: paid, failed, expired, or still waiting. SePay comes back
  * with `&result=cancelled` when the Trader cancelled its page and
  * `&result=error` when it failed: the page then reads the order once and,
- * unless it is already paid, says so at once instead of waiting.
+ * unless it is already paid, says so at once instead of waiting. SePay sends
+ * no notification of a cancelled page, so on `cancelled` the page asks the
+ * backend to cancel the order: it checks with SePay and fails the order
+ * (DS-04b), and the Trader may order again at once.
  */
 export function PaymentResultPage() {
   const copy = useCopy();
@@ -39,7 +42,11 @@ export function PaymentResultPage() {
   const result = params.get('result');
   const left =
     result === 'cancelled' ? 'cancelled' : result === 'error' ? 'error' : null;
-  const order = useOrder(code, !timedOut && left === null);
+  const order = useOrder(
+    code,
+    !timedOut && left === null,
+    left === 'cancelled',
+  );
   const client = useQueryClient();
   const status = order.data?.status;
   const paid = status === 'PAID';
@@ -84,8 +91,7 @@ export function PaymentResultPage() {
   else {
     const o = order.data;
     // The gateway's word only explains an order it has not settled as paid.
-    const leftUnpaid =
-      left !== null && (o.status === 'PENDING' || o.status === 'EXPIRED');
+    const leftUnpaid = left !== null && o.status !== 'PAID';
     const view =
       o.status === 'PAID'
         ? {
