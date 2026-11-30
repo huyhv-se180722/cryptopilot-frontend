@@ -121,7 +121,7 @@ function CaseBody({
     }
     if (result.status !== 'error') return;
     const problem = problemOf(result.error);
-    if (problem?.code === 'ACCOUNT_STATUS_TRANSITION_INVALID')
+    if (problem?.code === 'MODERATION_BAN_ADMIN_REFUSED')
       setNotice(m.cannotBanAdmin);
     else if (problem?.status === 404) {
       show({ tone: 'info', message: m.alreadyDecided });

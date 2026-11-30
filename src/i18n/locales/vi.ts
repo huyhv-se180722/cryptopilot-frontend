@@ -78,8 +78,12 @@ export const vi: PartialCopy = {
       'Giá đã lệch {deviation}R so với plan, vượt mức cho phép {max}R hoặc đã qua điểm chốt lời. Plan chưa được kích hoạt.',
     MSG48:
       'Hồ sơ Mạo hiểm cho phép rủi ro mỗi lệnh và đòn bẩy cao hơn, có thể dẫn tới thua lỗ lớn. Tiếp tục?',
-    MSG57:
-      'Giao dịch trên thị trường này đang tạm dừng vì không có dữ liệu sàn. Vui lòng thử lại khi thị trường mở lại.',
+    MSG61:
+      'Bạn đang có một đơn chờ thanh toán ({orderCode}). Hãy hoàn tất hoặc chờ đơn hết hạn.',
+    MSG62: 'Không thể cấm tài khoản quản trị viên bằng quyết định kiểm duyệt.',
+    MSG63:
+      'Giao dịch trên {market} đang tạm dừng từ {since} ({state}). Vui lòng thử lại khi thị trường mở lại.',
+    MSG64: 'Không được phép thay đổi trạng thái tài khoản này.',
     MSG65:
       'Gói {plan} của bạn được cấp mà không qua thanh toán nên không có kỳ gói để tính số lần đặt lại ví demo.',
     MSG58:
