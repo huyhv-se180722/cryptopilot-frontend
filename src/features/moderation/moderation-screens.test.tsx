@@ -18,8 +18,11 @@ beforeAll(() => {
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
     this.setAttribute('open', '');
   };
+  // As a browser does: closing fires `close` on the dialog (R1-09).
   HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+    if (!this.hasAttribute('open')) return;
     this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
   };
 });
 
@@ -141,6 +144,11 @@ describe('report moderation screen', () => {
         'An administrator cannot be banned from here (BR-58).',
       ),
     ).toBeTruthy();
+    // R1-09 (TC_MOD_009): the confirmation closed, the case stays open.
+    expect(
+      screen.getByRole('button', { name: /Ban author/ }).closest('dialog')
+        ?.open,
+    ).toBe(true);
   });
 
   it('closes the review when the reports were decided meanwhile', async () => {

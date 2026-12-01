@@ -60,11 +60,16 @@ export function Dialog({
       )}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
+      // React passes a nested dialog's cancel and close up to this one, as
+      // if they bubbled: only this dialog's own close it (R1-09: closing the
+      // confirmation inside a dialog must leave that dialog open).
       onCancel={(event) => {
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         onOpenChange(false);
       }}
-      onClose={() => {
+      onClose={(event) => {
+        if (event.target !== event.currentTarget) return;
         if (open) onOpenChange(false);
       }}
     >
