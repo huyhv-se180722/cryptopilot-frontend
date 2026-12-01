@@ -55,7 +55,7 @@ function service(items: readonly JournalTrade[] = [TRADE], total = 1) {
     remove: vi.fn(),
     review: vi.fn(),
     uploadChartImage: vi.fn(),
-    strategies: vi.fn(async () => []),
+    strategies: vi.fn(async () => [{ id: 's-1', name: 'Breakout' }]),
   } satisfies JournalService;
 }
 
@@ -90,6 +90,82 @@ describe('SCR-20 trading journal', () => {
     expect(
       screen.getByRole('link', { name: 'Performance' }).getAttribute('href'),
     ).toBe('/performance?market=spot&pair=p-1');
+  });
+
+  // R1-05 (TC_JRN_005): source, period, result and strategy reach the API
+  // from the address; the period's last day is included (API `to` + 1 day).
+  it('sends the source, period, result and strategy of the address', async () => {
+    const journal = service();
+    await open(
+      journal,
+      '/journal?source=MANUAL&from=2026-11-01&to=2026-11-30&result=LOSS&strategy=s-1',
+    );
+    await screen.findByRole('table');
+    expect(journal.list).toHaveBeenLastCalledWith(
+      {
+        page: 1,
+        pageSize: 10,
+        source: 'MANUAL',
+        from: '2026-11-01',
+        to: '2026-12-01',
+        result: 'LOSS',
+        strategyId: 's-1',
+      },
+      expect.anything(),
+    );
+    const filters = screen.getByRole('region', { name: 'Journal filters' });
+    expect(
+      (within(filters).getByLabelText('Source') as HTMLSelectElement).value,
+    ).toBe('MANUAL');
+    expect(
+      (within(filters).getByLabelText('Result') as HTMLSelectElement).value,
+    ).toBe('LOSS');
+    await waitFor(() =>
+      expect(
+        (within(filters).getByLabelText('Strategy') as HTMLSelectElement)
+          .selectedOptions[0]?.textContent,
+      ).toBe('Breakout'),
+    );
+  });
+
+  it('keeps each filter chosen on the page in the address', async () => {
+    const user = userEvent.setup();
+    const journal = service();
+    await open(journal, '/journal?page=2');
+    await screen.findByRole('table');
+    const filters = screen.getByRole('region', { name: 'Journal filters' });
+    await user.selectOptions(
+      within(filters).getByLabelText('Source'),
+      'DEMO_ORDER',
+    );
+    await user.selectOptions(within(filters).getByLabelText('Result'), 'WIN');
+    await waitFor(() =>
+      expect(within(filters).getByLabelText('Strategy').textContent).toContain(
+        'Breakout',
+      ),
+    );
+    await user.selectOptions(within(filters).getByLabelText('Strategy'), 's-1');
+    await user.type(within(filters).getByLabelText('From'), '2026-10-01');
+    await waitFor(() =>
+      expect(journal.list.mock.calls.at(-1)?.[0]).toEqual({
+        page: 1,
+        pageSize: 10,
+        source: 'DEMO_ORDER',
+        result: 'WIN',
+        strategyId: 's-1',
+        from: '2026-10-01',
+      }),
+    );
+  });
+
+  it('ignores filter values the page does not offer', async () => {
+    const journal = service();
+    await open(journal, '/journal?source=ALL&result=MAYBE&from=yesterday');
+    await screen.findByRole('table');
+    expect(journal.list).toHaveBeenLastCalledWith(
+      { page: 1, pageSize: 10 },
+      expect.anything(),
+    );
   });
 
   it('goes back to the first page on a new filter', async () => {

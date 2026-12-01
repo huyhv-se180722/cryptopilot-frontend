@@ -7,6 +7,7 @@ import { Badge, type Tone } from '../../components/ui/Badge';
 import { buttonClassName } from '../../components/ui/button-styles';
 import { Pagination } from '../../components/ui/Pagination';
 import { Select } from '../../components/ui/Select';
+import { Input } from '../../components/ui/Input';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { Table, type Column } from '../../components/ui/Table';
 import { AmountValue } from '../../features/journal/components/PerformanceValues';
@@ -14,10 +15,17 @@ import {
   JOURNAL_PAGE_SIZE,
   useJournal,
 } from '../../features/journal/hooks/use-journal';
+import { useStrategies } from '../../features/journal/hooks/use-journal-entry';
 import { usePairOptions } from '../../features/journal/hooks/use-pair-options';
 import {
+  JOURNAL_RESULTS,
+  JOURNAL_SOURCES,
+  JOURNAL_STATUSES,
+  journalQuery,
+  readJournalView,
+} from '../../features/journal/model/journal-view';
+import {
   MARKET_CHOICES,
-  marketOfParam,
   type MarketChoice,
 } from '../../features/journal/model/performance-view';
 import {
@@ -30,41 +38,32 @@ import { planPrice } from '../../features/trading-plan/components/plan-format';
 import { useCopy } from '../../hooks/use-copy';
 import { formatCopy } from '../../i18n/copy';
 import { errorText, messageText } from '../../i18n/messages';
-import type { JournalTrade, PositionStatus } from '../../types/domain';
+import type { JournalTrade } from '../../types/domain';
 import { formatInstantLocal } from '../../utils/instant-format';
 import { pairLabel } from '../../utils/pair-label';
 
-const STATUSES: readonly PositionStatus[] = ['OPEN', 'CLOSED'];
 const RESULT_TONE: Record<TradeResult, Tone> = {
   WIN: 'success',
   LOSS: 'danger',
   BREAKEVEN: 'neutral',
 };
 
-const statusOf = (value: string | null): PositionStatus | undefined =>
-  STATUSES.find((status) => status === value);
-
 /**
- * Trading journal (SCR-20, UC-22): the filters `GET /journal` takes, kept
- * in the URL. A row opens its facts (SCR-21); strategy, period, source and
- * result filters and the strategy column wait for the API to carry them.
+ * Trading journal (SCR-20, UC-22): every filter `GET /journal` takes —
+ * status, market, pair, source, period, result and strategy — kept in the
+ * URL as the Performance page keeps its own (R1-05). A row opens its facts
+ * (SCR-21).
  */
 export function JournalPage() {
   const copy = useCopy();
   const j = copy.journal;
   const p = copy.performance;
   const [params, setParams] = useSearchParams();
-  const status = statusOf(params.get('status'));
-  const market = marketOfParam(params.get('market'));
-  const pairId = params.get('pair') ?? '';
-  const page = Math.max(1, Math.trunc(Number(params.get('page'))) || 1);
-  const journal = useJournal({
-    page,
-    ...(status ? { status } : {}),
-    ...(market === 'all' ? {} : { market }),
-    ...(pairId ? { pairId } : {}),
-  });
+  const view = readJournalView(params);
+  const { status, market, pairId, page } = view;
+  const journal = useJournal(journalQuery(view));
   const pairs = usePairOptions(market);
+  const strategies = useStrategies();
   const pairOf = usePairLookup();
   const navigate = useNavigate();
 
@@ -209,11 +208,11 @@ export function JournalPage() {
         <Select
           filter
           label={j.status}
-          value={status ?? ''}
+          value={status}
           onChange={(event) => update({ status: event.target.value, page: '' })}
         >
           <option value="">{j.statusAll}</option>
-          {STATUSES.map((each) => (
+          {JOURNAL_STATUSES.map((each) => (
             <option key={each} value={each}>
               {copy.plan[`position${each}`]}
             </option>
@@ -253,6 +252,67 @@ export function JournalPage() {
           {pairs.map((pair) => (
             <option key={pair.pairId} value={pair.pairId}>
               {pair.label}
+            </option>
+          ))}
+        </Select>
+        <Select
+          filter
+          label={p.source}
+          value={view.source}
+          onChange={(event) => update({ source: event.target.value, page: '' })}
+        >
+          <option value="">{p.sourceALL}</option>
+          {JOURNAL_SOURCES.map((each) => (
+            <option key={each} value={each}>
+              {p[`source${each}`]}
+            </option>
+          ))}
+        </Select>
+        <Input
+          filter
+          label={p.from}
+          type="date"
+          value={view.from}
+          max={view.to || undefined}
+          onChange={(event) => update({ from: event.target.value, page: '' })}
+        />
+        <Input
+          filter
+          label={p.to}
+          type="date"
+          value={view.to}
+          min={view.from || undefined}
+          onChange={(event) => update({ to: event.target.value, page: '' })}
+        />
+        <Select
+          filter
+          label={j.columnResult}
+          value={view.result}
+          onChange={(event) => update({ result: event.target.value, page: '' })}
+        >
+          <option value="">{j.resultAll}</option>
+          {JOURNAL_RESULTS.map((each) => (
+            <option key={each} value={each}>
+              {j[`result${each}`]}
+            </option>
+          ))}
+        </Select>
+        <Select
+          filter
+          label={p.strategy}
+          value={view.strategyId}
+          onChange={(event) =>
+            update({ strategy: event.target.value, page: '' })
+          }
+        >
+          <option value="">{p.strategyAll}</option>
+          {view.strategyId &&
+            !strategies.data?.some((each) => each.id === view.strategyId) && (
+              <option value={view.strategyId}>{copy.market.noValue}</option>
+            )}
+          {strategies.data?.map((each) => (
+            <option key={each.id} value={each.id}>
+              {each.name}
             </option>
           ))}
         </Select>

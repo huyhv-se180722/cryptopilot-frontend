@@ -69,7 +69,21 @@ function reviewBody(review: JournalReview) {
 export function createHttpJournalService(http: HttpClient): JournalService {
   const entry = (id: string) => 'journal/' + encodeURIComponent(id);
   return {
-    list: ({ status, pairId, market, page, pageSize }, signal) => {
+    list: (
+      {
+        status,
+        pairId,
+        market,
+        source,
+        from,
+        to,
+        result,
+        strategyId,
+        page,
+        pageSize,
+      },
+      signal,
+    ) => {
       const params = new URLSearchParams({
         page: String(page),
         pageSize: String(pageSize),
@@ -77,6 +91,11 @@ export function createHttpJournalService(http: HttpClient): JournalService {
       if (status) params.set('status', status);
       if (pairId) params.set('pairId', pairId);
       if (market) params.set('market', market.toUpperCase());
+      if (source) params.set('source', source);
+      if (from) params.set('from', from);
+      if (to) params.set('to', to);
+      if (result) params.set('result', result);
+      if (strategyId) params.set('strategyId', strategyId);
       return http.request({
         path: 'journal?' + params.toString(),
         decode: decodeJournalPage,
