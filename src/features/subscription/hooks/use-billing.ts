@@ -2,8 +2,10 @@ import { useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useMutation } from '../../../hooks/use-mutation';
 import { useServices } from '../../../hooks/use-services';
+import { usePlanTier } from '../../../hooks/use-entitlement';
 import type {
   PaymentGatewayCode,
+  PlanTier,
   SubscriptionOrder,
 } from '../../../types/domain';
 
@@ -34,6 +36,18 @@ export function useCurrentSubscription() {
     queryKey: [...BILLING_KEY, 'current'],
     queryFn: ({ signal }) => subscription.current(signal),
   });
+}
+
+/**
+ * The plan the Trader holds, for messages that name it (MSG27): the
+ * session's when it reports one, else `GET billing/subscription`, which
+ * answers FREE for an account that never subscribed (R1-02). FREE while
+ * neither is known: never an empty plan name.
+ */
+export function useHeldTier(): PlanTier {
+  const fromSession = usePlanTier();
+  const current = useCurrentSubscription();
+  return fromSession ?? current.data?.tier ?? 'FREE';
 }
 
 export function useOrders(page: number, pageSize: number) {

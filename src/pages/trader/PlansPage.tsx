@@ -8,7 +8,8 @@ import { buttonClassName } from '../../components/ui/button-styles';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { Tabs } from '../../components/ui/Tabs';
 import { useCopy } from '../../hooks/use-copy';
-import { usePlanLimit, usePlanTier } from '../../hooks/use-entitlement';
+import { usePlanLimit } from '../../hooks/use-entitlement';
+import { useHeldTier } from '../../features/subscription/hooks/use-billing';
 import { useServices } from '../../hooks/use-services';
 import { formatCopy } from '../../i18n/copy';
 import { errorText } from '../../i18n/messages';
@@ -55,7 +56,7 @@ function ActiveLimit() {
   const copy = useCopy();
   const p = copy.plan;
   const max = usePlanLimit('ACTIVE_PLAN_MAX');
-  const tier = usePlanTier();
+  const tier = useHeldTier();
   const count = useActivePlanCount(typeof max === 'number');
   if (typeof max !== 'number' || count.data === undefined) return null;
   return (
@@ -64,7 +65,7 @@ function ActiveLimit() {
       title={formatCopy(p.limitBanner, {
         active: count.data,
         max,
-        plan: tier ?? '',
+        plan: tier,
       })}
       className="mb-4"
     >

@@ -6,7 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { buttonClassName } from '../../components/ui/button-styles';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { useCopy } from '../../hooks/use-copy';
-import { usePlanTier } from '../../hooks/use-entitlement';
+import { useHeldTier } from '../../features/subscription/hooks/use-billing';
 import { useToast } from '../../hooks/use-toast';
 import { formatCopy } from '../../i18n/copy';
 import { errorText, messageText } from '../../i18n/messages';
@@ -143,7 +143,7 @@ export function WatchlistPage() {
   );
 
   const limit = list.data?.limit;
-  const tier = usePlanTier();
+  const tier = useHeldTier();
   const busy = reorder.pending || removal.pending;
 
   const add = useAddToWatchlist();
@@ -271,7 +271,7 @@ export function WatchlistPage() {
             ? messageText(copy, 'MSG27', [], {
                 max: limit,
                 items: w.limitItems,
-                plan: tier ?? '',
+                plan: tier,
               })
             : null)
         }

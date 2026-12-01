@@ -8,6 +8,7 @@ import type {
   AlertsService,
   AnalysisService,
   MarketService,
+  SubscriptionService,
   WatchlistService,
 } from '../../services/api/contracts';
 import { ServiceError } from '../../services/api/errors';
@@ -215,20 +216,32 @@ async function open(
     market = fakeMarket(),
     tier = 'PRO',
     analysis,
+    subscription,
   }: {
     watchlist?: WatchlistService;
     alerts?: AlertsService;
     market?: MarketService;
-    tier?: 'FREE' | 'PRO';
+    /** `unknown`: the session reports no plan, as the backend's does. */
+    tier?: 'FREE' | 'PRO' | 'unknown';
     analysis?: AnalysisService;
+    subscription?: SubscriptionService;
   } = {},
 ) {
-  const session: Session = { ...testTrader, entitlements: entitlements(tier) };
+  const session: Session = {
+    ...testTrader,
+    entitlements: tier === 'unknown' ? 'unknown' : entitlements(tier),
+  };
   await renderRoutes(
     [page('/watchlist', <WatchlistPage />), page('/alerts', <AlertsPage />)],
     path,
     fakeAuth({ restoreSession: async () => session }),
-    { watchlist, alerts, market, ...(analysis ? { analysis } : {}) },
+    {
+      watchlist,
+      alerts,
+      market,
+      ...(analysis ? { analysis } : {}),
+      ...(subscription ? { subscription } : {}),
+    },
   );
   return { watchlist, alerts, user: userEvent.setup() };
 }
@@ -376,6 +389,46 @@ describe('SCR-12 watchlist (T-059)', () => {
     expect(await dialog.findByText(/reached the limit of 5/)).toBeTruthy();
     expect(screen.getByRole('dialog', { name: 'Add pair' })).toBeTruthy();
   });
+
+  // R1-02 (TC_WL_005): the session reports no plan, so MSG27 names the one
+  // `GET billing/subscription` answers: FREE for an account that never
+  // subscribed, the held one otherwise; never an empty plan name.
+  it.each([
+    ['FREE', 5],
+    ['PRO', 20],
+  ] as const)(
+    'names the %s plan in MSG27 when the session does not report it',
+    async (held, limit) => {
+      const items = Array.from({ length: limit }, (_, i) =>
+        row(i + 1, 'C' + i + 'USDT', null),
+      );
+      const current = vi.fn(async () => ({
+        tier: held,
+        packageCode: null,
+        packageName: null,
+        startAt: null,
+        endAt: null,
+        carriedValueVnd: null,
+        bonusDays: null,
+      }));
+      const { user } = await open('/watchlist', {
+        tier: 'unknown',
+        subscription: { current } as unknown as SubscriptionService,
+        watchlist: fakeWatchlist({
+          get: vi.fn(async () => ({ items, limit })),
+        }),
+      });
+      await user.click(await screen.findByRole('button', { name: 'Add pair' }));
+      const dialog = within(
+        await screen.findByRole('dialog', { name: 'Add pair' }),
+      );
+      expect(
+        await dialog.findByText(
+          `You have reached the limit of ${limit} watchlist items of the ${held} plan. Upgrade to increase the limit?`,
+        ),
+      ).toBeTruthy();
+    },
+  );
 
   it('disables every Add once the watchlist is full and shows MSG27 (UC-12)', async () => {
     const full = [...ROWS, row(5, 'XRPUSDT', null)];
