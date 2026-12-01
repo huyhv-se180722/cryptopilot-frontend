@@ -56,6 +56,38 @@ describe('errorText', () => {
       ),
     ).toBe('Too many failed attempts. Please try again after 12 minutes.');
   });
+  // R1-03 matrix: {balance, margin, other MSG01 code} × MSG01 with the asset
+  // as its argument.
+  it.each(['PAPER_INSUFFICIENT_BALANCE', 'PAPER_INSUFFICIENT_MARGIN'])(
+    'shows a lacking balance (%s), not "The USDT field is required."',
+    (code) => {
+      const error = httpError(
+        { code, messageCode: 'MSG01', messageArgs: ['USDT', '500', '20'] },
+        400,
+      );
+      expect(errorText(copy, error)).toBe(
+        'Not enough available balance for this order.',
+      );
+      expect(errorText(resolveCopy('vi'), error)).toBe(
+        'Số dư khả dụng không đủ cho lệnh này.',
+      );
+    },
+  );
+  it('keeps MSG01 for a field another code names', () => {
+    expect(
+      errorText(
+        copy,
+        httpError(
+          {
+            code: 'VALIDATION_FAILED',
+            messageCode: 'MSG01',
+            messageArgs: ['email'],
+          },
+          400,
+        ),
+      ),
+    ).toBe('The email field is required.');
+  });
   it('never shows a placeholder the problem leaves unfilled', () => {
     expect(
       errorText(
