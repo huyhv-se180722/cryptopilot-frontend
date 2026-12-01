@@ -12,6 +12,7 @@ const sources = import.meta.glob<string>(
 // capitals, and the password rules name the uppercase-letter rule.
 const UPPERCASE_ALLOWED = [
   '../features/news/components/NewsFilters.tsx',
+  '../features/community/components/FeedFilters.tsx',
   '../features/auth/password-policy.ts',
   '../i18n/locales/en.ts',
   '../i18n/locales/vi.ts',
