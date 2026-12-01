@@ -5,6 +5,7 @@ import { EmptyState, ErrorState } from '../../components/feedback/States';
 import { Pagination } from '../../components/ui/Pagination';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { CommunityFrame } from '../../features/community/components/CommunityFrame';
+import { FeedFilters } from '../../features/community/components/FeedFilters';
 import {
   FeedToolbar,
   type FeedView,
@@ -153,6 +154,13 @@ export function CommunityPage() {
             trader={trader}
             onNewPost={openComposer}
           />
+          {view === 'posts' && (
+            <FeedFilters
+              coin={filters.coin}
+              market={filters.market}
+              onChange={(next) => update(next)}
+            />
+          )}
           {chips.length > 0 && (
             <div
               aria-label={c.filtersLabel}

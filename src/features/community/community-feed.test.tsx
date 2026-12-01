@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
+import { useLocation } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import { CommunityPage } from '../../pages/trader/CommunityPage';
 import { PostEditorPage } from '../../pages/trader/PostEditorPage';
@@ -308,6 +309,84 @@ describe('community feed as on CoinMarketCap (D-99)', () => {
       tab: 'TRENDING',
       page: 1,
     });
+  });
+});
+
+// R1-06 (TC_FED_009): coin and market on the feed's own bar, the same
+// ?coin=&market= as the rail; the chips stay and an empty answer says so.
+describe('coin and market filters of the feed', () => {
+  function Where() {
+    return <output aria-label="search">{useLocation().search}</output>;
+  }
+
+  it('filters by a typed coin and a chosen market, in the address too', async () => {
+    const user = userEvent.setup();
+    const feed = vi.fn(async (query: FeedQuery) => ({
+      items: query.coin ? [] : [POST],
+      page: query.page,
+      pageSize: 10,
+      total: query.coin ? 0 : 1,
+    }));
+    await renderRoutes(
+      [
+        page(
+          '/community',
+          <>
+            <CommunityPage />
+            <Where />
+          </>,
+        ),
+      ],
+      '/community',
+      trader(),
+      { community: community({ feed }) },
+    );
+    const bar = await screen.findByRole('search', { name: 'Filter posts' });
+    await user.type(within(bar).getByLabelText('Coin'), '$eth{Enter}');
+    await waitFor(() =>
+      expect(feed.mock.calls.at(-1)?.[0]).toMatchObject({ coin: 'ETH' }),
+    );
+    await user.selectOptions(within(bar).getByLabelText('Market'), 'futures');
+    await waitFor(() =>
+      expect(feed.mock.calls.at(-1)?.[0]).toMatchObject({
+        coin: 'ETH',
+        market: 'futures',
+        page: 1,
+      }),
+    );
+    expect(screen.getByRole('status', { name: 'search' }).textContent).toBe(
+      '?coin=ETH&market=futures',
+    );
+    expect(screen.getByRole('button', { name: /\$ETH/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Futures/ })).toBeTruthy();
+    expect(
+      await screen.findByText('No posts match these filters.'),
+    ).toBeTruthy();
+
+    // Removing the coin chip empties the field too.
+    await user.click(screen.getByRole('button', { name: /\$ETH/ }));
+    await waitFor(() =>
+      expect(
+        (within(bar).getByLabelText('Coin') as HTMLInputElement).value,
+      ).toBe(''),
+    );
+    expect(feed.mock.calls.at(-1)?.[0]).not.toHaveProperty('coin');
+  });
+
+  it('shows the coin and market of the address in the fields', async () => {
+    await renderRoutes(
+      [page('/community', <CommunityPage />)],
+      '/community?coin=btc&market=spot',
+      trader(),
+      { community: community({}) },
+    );
+    const bar = await screen.findByRole('search', { name: 'Filter posts' });
+    expect((within(bar).getByLabelText('Coin') as HTMLInputElement).value).toBe(
+      'BTC',
+    );
+    expect(
+      (within(bar).getByLabelText('Market') as HTMLSelectElement).value,
+    ).toBe('spot');
   });
 });
 
