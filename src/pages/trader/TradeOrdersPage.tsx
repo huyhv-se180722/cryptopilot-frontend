@@ -382,7 +382,7 @@ function SpotOrders() {
                   <>
                     <Table
                       caption={p.orderHistory}
-                      columns={orderColumns(fillsCell)}
+                      columns={orderColumns(fillsCell, { withStatus: true })}
                       rows={orders.data?.items ?? []}
                       rowKey={(row) => row.orderId}
                       emptyMessage={p.noOrders}

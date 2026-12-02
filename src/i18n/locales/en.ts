@@ -1697,6 +1697,7 @@ export const en = {
     filtersLabel: 'Journal filters',
     status: 'Status',
     statusAll: 'All statuses',
+    resultAll: 'All results',
     tableCaption: 'Your trades',
     columnPair: 'Pair',
     columnMarket: 'Market',

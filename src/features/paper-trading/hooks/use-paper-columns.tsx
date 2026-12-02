@@ -14,6 +14,7 @@ import {
   formatInstantLocal,
   formatInstantUtc,
 } from '../../../utils/instant-format';
+import { isPositive } from '../../../utils/decimal-math';
 import { formatQuantity } from '../model/order-book';
 import { orderReasonText } from '../model/order-reason';
 
@@ -65,9 +66,51 @@ export function usePaperColumns(pairs: readonly MarketPair[]) {
     <NumericText value={groupThousands(toFixedDecimal(value, 2))} />
   );
 
-  /** With `action`, the last column acts on the row (cancel); else status. */
+  /**
+   * How the order ended, with why in words when the backend says (R1-11:
+   * "Cancelled: the pair stopped trading on the exchange.").
+   */
+  const statusColumn: Column<PaperOrder> = {
+    id: 'status',
+    header: p.colStatus,
+    render: (row) => {
+      const reason = orderReasonText(copy, row.statusReason);
+      return (
+        <span className="inline-flex flex-col">
+          <span
+            className={classNames(
+              row.status === 'FILLED' && 'text-positive',
+              (row.status === 'REJECTED' || row.status === 'EXPIRED') &&
+                'text-warning',
+            )}
+          >
+            {p[`status${row.status}`]}
+          </span>
+          {reason && <span className="text-xs text-muted-dim">{reason}</span>}
+        </span>
+      );
+    },
+  };
+
+  /**
+   * An order's price: its own when it has one; a MARKET order has none (the
+   * backend sends 0), so it shows what it filled at on average, or "Market"
+   * before anything filled (R1-11).
+   */
+  const orderPrice = (row: PaperOrder) => {
+    if (row.price && isPositive(row.price)) return price(row.symbol, row.price);
+    if (row.avgPrice && isPositive(row.avgPrice))
+      return price(row.symbol, row.avgPrice);
+    return row.type === 'MARKET' ? p.typeMARKET : m.noValue;
+  };
+
+  /**
+   * With `action`, the last column acts on the row (cancel, fills); else
+   * status. `withStatus` keeps the status before the action (order history).
+   */
   const orderColumns = (
     action?: (row: PaperOrder) => ReactNode,
+    { withStatus = false }: { withStatus?: boolean } = {},
   ): Column<PaperOrder>[] => [
     { id: 'time', header: p.colTime, render: (row) => timeCell(row.placedAt) },
     { id: 'pair', header: p.colPair, render: (row) => label(row.symbol) },
@@ -102,7 +145,7 @@ export function usePaperColumns(pairs: readonly MarketPair[]) {
       id: 'price',
       header: p.colOrderPrice,
       numeric: true,
-      render: (row) => price(row.symbol, row.price ?? row.avgPrice),
+      render: orderPrice,
     },
     {
       id: 'amount',
@@ -128,6 +171,7 @@ export function usePaperColumns(pairs: readonly MarketPair[]) {
       numeric: true,
       render: (row) => money(row.cumQuote),
     },
+    ...(action && withStatus ? [statusColumn] : []),
     action
       ? {
           id: 'action',
@@ -145,22 +189,7 @@ export function usePaperColumns(pairs: readonly MarketPair[]) {
               action(row)
             ),
         }
-      : {
-          id: 'status',
-          header: p.colStatus,
-          render: (row) => (
-            <span
-              className={classNames(
-                row.status === 'FILLED' && 'text-positive',
-                (row.status === 'REJECTED' || row.status === 'EXPIRED') &&
-                  'text-warning',
-              )}
-              title={orderReasonText(copy, row.statusReason)}
-            >
-              {p[`status${row.status}`]}
-            </span>
-          ),
-        },
+      : statusColumn,
   ];
 
   const fillColumns: Column<PaperFill>[] = [

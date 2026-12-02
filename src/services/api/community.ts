@@ -92,8 +92,15 @@ export function sizeLimit(bytes: number): string {
   return (Number.isInteger(mb) ? String(mb) : mb.toFixed(1)) + ' MB';
 }
 
-/** The same answer the backend gives for a file outside BR-44 (MSG32). */
-export function mediaError(form: Pick<UploadForm, 'maxBytes'>): ServiceError {
+/**
+ * The same answer the backend gives for a file outside BR-44 (MSG32): the
+ * limit it broke, its size ("100 MB") or, for a video too long, its length
+ * ("300 seconds", as the backend's MediaRules names it; R1-07).
+ */
+export function mediaError(
+  form: Pick<UploadForm, 'maxBytes'>,
+  limit: string = sizeLimit(form.maxBytes),
+): ServiceError {
   return new ServiceError(
     'The file is outside the limits.',
     'HTTP_ERROR',
@@ -102,13 +109,21 @@ export function mediaError(form: Pick<UploadForm, 'maxBytes'>): ServiceError {
       status: 400,
       code: 'MEDIA_INVALID',
       messageCode: 'MSG32',
-      messageArgs: [sizeLimit(form.maxBytes)],
+      messageArgs: [limit],
       fieldErrors: {},
     },
   );
 }
-function mediaRejected(form: Pick<UploadForm, 'maxBytes'>): never {
-  throw mediaError(form);
+function mediaRejected(
+  form: Pick<UploadForm, 'maxBytes'>,
+  limit?: string,
+): never {
+  throw mediaError(form, limit);
+}
+
+/** A video's length limit as MSG32 names it: "300 seconds". */
+export function durationLimit(seconds: number): string {
+  return seconds + ' seconds';
 }
 
 const ALIASES: Readonly<Record<string, string>> = { jpeg: 'jpg' };
@@ -136,7 +151,7 @@ export function checkFile(
     durationSeconds !== null &&
     durationSeconds > form.maxDurationSeconds
   )
-    mediaRejected(form);
+    mediaRejected(form, durationLimit(form.maxDurationSeconds));
 }
 
 /** A video's length read from its metadata, or null when it cannot be read. */

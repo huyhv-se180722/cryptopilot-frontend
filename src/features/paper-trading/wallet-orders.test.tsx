@@ -274,6 +274,88 @@ describe('Demo orders page (TR-F3)', () => {
     await waitFor(() => expect(fills.textContent).toContain('Taker'));
   });
 
+  // R1-11 (TC_SOD_032), matrix of the history's status and price cells:
+  // {LIMIT cancelled by a pair stop, MARKET filled with price 0, MARKET not
+  // filled with price 0} → status with its reason, average price, "Market".
+  it('says why an order ended and never shows a market order at price 0', async () => {
+    const { paperTrading, user } = await setup(
+      <TradeOrdersPage />,
+      '/trade/orders',
+    );
+    await paperTrading.placeOrder({
+      pairId: BTC_ID,
+      market: 'spot',
+      side: 'BUY',
+      type: 'LIMIT',
+      price: '50000',
+      quantity: '0.01',
+      clientOrderId: 'r111-limit',
+    });
+    await paperTrading.placeOrder({
+      pairId: BTC_ID,
+      market: 'spot',
+      side: 'BUY',
+      type: 'MARKET',
+      quantity: '0.01',
+      clientOrderId: 'r111-market',
+    });
+    const listed = paperTrading.orders.bind(paperTrading);
+    paperTrading.orders = async (query, signal) => {
+      const page = await listed(query, signal);
+      const items = page.items.map((order) =>
+        order.type === 'LIMIT'
+          ? {
+              ...order,
+              status: 'CANCELED' as const,
+              statusReason: 'PAIR_NOT_TRADING',
+            }
+          : { ...order, price: '0' },
+      );
+      const unfilled = {
+        ...items.find((order) => order.type === 'MARKET')!,
+        orderId: 'r111-unfilled',
+        status: 'EXPIRED' as const,
+        statusReason: 'NOT_FILLABLE_ON_ARRIVAL',
+        avgPrice: '0',
+        executedQuantity: '0',
+      };
+      return { ...page, items: [...items, unfilled] };
+    };
+
+    await user.click(screen.getByRole('tab', { name: 'Order history' }));
+    const history = await screen.findByRole('region', {
+      name: 'Order history',
+    });
+    await waitFor(() =>
+      expect(within(history).getAllByRole('row')).toHaveLength(4),
+    );
+    expect(
+      within(history).getByRole('columnheader', { name: 'Status' }),
+    ).toBeTruthy();
+    const headers = within(history)
+      .getAllByRole('columnheader')
+      .map((cell) => cell.textContent);
+    const priceAt = headers.indexOf('Price');
+    const statusAt = headers.indexOf('Status');
+    const rows = within(history)
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) =>
+        within(row)
+          .getAllByRole('cell')
+          .map((cell) => cell.textContent ?? ''),
+      );
+    const limit = rows.find((cells) => cells.includes('Limit'))!;
+    expect(limit[statusAt]).toBe(
+      'CancelledCancelled: the pair stopped trading on the exchange.',
+    );
+    const markets = rows.filter((cells) => cells.includes('Market'));
+    expect(markets.map((cells) => cells[priceAt]).sort()).toEqual([
+      '60,000.00',
+      'Market',
+    ]);
+  });
+
   it('filters the history by type and side, opens the fills of one order and exports CSV (B5-B7)', async () => {
     const { paperTrading, user } = await setup(
       <TradeOrdersPage />,

@@ -1811,6 +1811,7 @@ export const vi: PartialCopy = {
     filtersLabel: 'Bộ lọc nhật ký',
     status: 'Trạng thái',
     statusAll: 'Mọi trạng thái',
+    resultAll: 'Mọi kết quả',
     tableCaption: 'Các lệnh của bạn',
     columnPair: 'Cặp',
     columnMarket: 'Thị trường',

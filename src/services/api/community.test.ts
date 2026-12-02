@@ -16,6 +16,8 @@ import {
 } from './community-dto';
 import { ServiceError } from './errors';
 import { createHttpClient } from './http-client';
+import { messageText } from '../../i18n/messages';
+import { resolveCopy } from '../../i18n/copy';
 
 /** Shapes of the backend community branch @ d43b90c. */
 const AUTHOR = {
@@ -275,6 +277,34 @@ describe('media checks before an upload (BR-44)', () => {
     expect(() => checkFile(file, video, 301)).toThrow(ServiceError);
     expect(() => checkFile(file, video, 300)).not.toThrow();
     expect(() => checkFile(file, video, null)).not.toThrow();
+  });
+
+  // R1-07 (TC_PST_018): MSG32 names the limit the file broke. Matrix:
+  // {too large, too long, both} × video form of 100 MB and 300 s.
+  it('names the size or the length a video broke in MSG32', () => {
+    const video = decodeUploadForm({
+      ...FORM,
+      mediaType: 'VIDEO',
+      allowedFormats: ['mp4', 'webm'],
+      maxBytes: 100 * 1024 * 1024,
+      maxDurationSeconds: 300,
+    });
+    const argsOf = (size: number, seconds: number) => {
+      try {
+        checkFile({ name: 'v.mp4', type: 'video/mp4', size }, video, seconds);
+        return null;
+      } catch (error) {
+        return (error as ServiceError).problem?.messageArgs ?? null;
+      }
+    };
+    expect(argsOf(video.maxBytes + 1, 10)).toEqual(['100 MB']);
+    expect(argsOf(10, 310)).toEqual(['300 seconds']);
+    // Both broken: the size is checked first, as the backend does.
+    expect(argsOf(video.maxBytes + 1, 310)).toEqual(['100 MB']);
+    expect(argsOf(10, 300)).toBeNull();
+    expect(messageText(resolveCopy('en'), 'MSG32', ['300 seconds'])).toBe(
+      'File type or size is not supported (maximum 300 seconds).',
+    );
   });
 });
 

@@ -12,15 +12,36 @@ function read(): string | null {
   }
 }
 
+function write(timeframe: string) {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, timeframe);
+  } catch {
+    // Not remembered; the chart still switches.
+  }
+}
+
 /**
  * The trading chart's timeframe, remembered on this device for every pair
  * as an exchange does (plan section 5): any of the sixteen of TR-35, 1s on
  * Spot only. Without storage (private window,
  * blocked site data) the choice lasts for the page only.
+ *
+ * `requested`: a timeframe the link asked for (`/chart/spot/BTCUSDT?tf=4h`,
+ * "Open in Chart" of an analysis page, R1-01). One of the market's wins
+ * over the remembered one and becomes it; any other is ignored.
  */
-export function useTradeTimeframe(market: MarketType) {
+export function useTradeTimeframe(
+  market: MarketType,
+  requested: string | null = null,
+) {
   const timeframes = chartTimeframesOf(market);
-  const [chosen, setTimeframe] = useState<string | null>(read);
+  const [chosen, setTimeframe] = useState<string | null>(() => {
+    if (requested !== null && timeframes.some((each) => each === requested)) {
+      write(requested);
+      return requested;
+    }
+    return read();
+  });
   // 1s is Spot only: a Futures chart opened after it shows 1m.
   const timeframe: ChartTimeframe =
     timeframes.find((each) => each === chosen) ??
@@ -28,11 +49,7 @@ export function useTradeTimeframe(market: MarketType) {
   const choose = useCallback(
     (next: ChartTimeframe) => {
       setTimeframe(next);
-      try {
-        window.localStorage.setItem(STORAGE_KEY, next);
-      } catch {
-        // Not remembered; the chart still switches.
-      }
+      write(next);
     },
     [setTimeframe],
   );

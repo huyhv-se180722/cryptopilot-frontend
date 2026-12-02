@@ -178,6 +178,16 @@ const region = async (name: string) =>
   within(await screen.findByRole('region', { name }));
 
 describe('SCR-11 Futures analysis (T-034)', () => {
+  // R1-01 (TC_SPA_020): "Open in Chart" carries the chosen timeframe.
+  it('opens the Chart screen at the timeframe chosen here', async () => {
+    await open();
+    const link = await screen.findByRole('link', { name: 'Open in Chart' });
+    await userEvent.click(screen.getByRole('radio', { name: '4h' }));
+    expect(link.getAttribute('href')).toMatch(
+      /^\/chart\/futures\/[A-Z]+\?tf=4h$/,
+    );
+  });
+
   it('shows the derivatives component and the dominant side beside the score', async () => {
     await open();
     const card = await region('Setup score');

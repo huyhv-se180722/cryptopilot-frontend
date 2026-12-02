@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useServices } from '../../../hooks/use-services';
-import type { MarketType, PositionStatus } from '../../../types/domain';
+import type { JournalQuery } from '../model/journal-view';
 
 /** CR-04: the journal column shows 10 trades a page. */
 export const JOURNAL_PAGE_SIZE = 10;
@@ -12,33 +12,20 @@ export const JOURNAL_PAGE_SIZE = 10;
  */
 export const JOURNAL_REFRESH_MS = 30_000;
 
-export interface JournalFilter {
-  status?: PositionStatus;
-  pairId?: string;
-  market?: MarketType;
-  page: number;
-}
+/** The filters `GET /journal` takes (R1-05: source, period, result, strategy too). */
+export type JournalFilter = JournalQuery;
 
 /**
  * One page of the Trader's journal (SCR-20). The key sits under the plan
  * list's, so every save, activation or close of a plan, which invalidates
  * `['plans', 'list']`, reads the journal again too.
  */
-export function useJournal({ status, pairId, market, page }: JournalFilter) {
+export function useJournal(filter: JournalFilter) {
   const { journal } = useServices();
   return useQuery({
-    queryKey: ['plans', 'list', 'journal', { status, pairId, market, page }],
+    queryKey: ['plans', 'list', 'journal', filter],
     queryFn: ({ signal }) =>
-      journal.list(
-        {
-          page,
-          pageSize: JOURNAL_PAGE_SIZE,
-          ...(status ? { status } : {}),
-          ...(pairId ? { pairId } : {}),
-          ...(market ? { market } : {}),
-        },
-        signal,
-      ),
+      journal.list({ ...filter, pageSize: JOURNAL_PAGE_SIZE }, signal),
     placeholderData: keepPreviousData,
     refetchInterval: (query) =>
       query.state.data?.items.some((trade) => trade.status === 'OPEN')

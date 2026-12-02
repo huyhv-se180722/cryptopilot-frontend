@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import {
+  Link,
+  Navigate,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom';
 import { Maximize2, Minimize2 } from 'lucide-react';
 import { ErrorState } from '../../components/feedback/States';
 import { SegmentedControl } from '../../components/ui/SegmentedControl';
@@ -76,7 +82,11 @@ function ChartScreen({
   const copy = useCopy();
   const c = copy.chartPage;
   const navigate = useNavigate();
-  const [timeframe, setTimeframe, timeframes] = useTradeTimeframe(market);
+  const [search] = useSearchParams();
+  const [timeframe, setTimeframe, timeframes] = useTradeTimeframe(
+    market,
+    search.get('tf'),
+  );
   const [full, toggleFull] = useFullscreen();
   const { ticker } = useLiveTicker(market, pair.symbol);
   const symbols = useMemo(() => pairs.map((each) => each.symbol), [pairs]);

@@ -202,6 +202,14 @@ afterEach(() => {
 });
 
 describe('SCR-10 Spot analysis (T-033)', () => {
+  // R1-01 (TC_SPA_020): "Open in Chart" carries the chosen timeframe.
+  it('opens the Chart screen at the timeframe chosen here', async () => {
+    await open();
+    const link = await screen.findByRole('link', { name: 'Open in Chart' });
+    await userEvent.click(screen.getByRole('radio', { name: '4h' }));
+    expect(link.getAttribute('href')).toMatch(/^\/chart\/spot\/[A-Z]+\?tf=4h$/);
+  });
+
   it('shows the score with preset, version, components and the disclaimer', async () => {
     await open();
     const card = within(

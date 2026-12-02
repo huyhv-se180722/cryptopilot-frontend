@@ -180,4 +180,25 @@ describe('performance requests', () => {
       path: 'journal?page=1&pageSize=10&market=SPOT',
     });
   });
+
+  it('sends the source, period, result and strategy of the journal list (R1-05)', async () => {
+    const { http, request } = client({
+      items: [],
+      page: 1,
+      pageSize: 10,
+      total: 0,
+    });
+    await createHttpJournalService(http).list({
+      page: 1,
+      pageSize: 10,
+      source: 'DEMO_ORDER',
+      from: '2026-11-01',
+      to: '2026-12-01',
+      result: 'BREAKEVEN',
+      strategyId: 's-1',
+    });
+    expect(request.mock.calls[0]?.[0]).toMatchObject({
+      path: 'journal?page=1&pageSize=10&source=DEMO_ORDER&from=2026-11-01&to=2026-12-01&result=BREAKEVEN&strategyId=s-1',
+    });
+  });
 });

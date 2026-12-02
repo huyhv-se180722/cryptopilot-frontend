@@ -492,6 +492,15 @@ export interface JournalListRequest {
   status?: PositionStatus;
   pairId?: string;
   market?: MarketType;
+  /** R1-05: SIMULATED (plans), DEMO_ORDER or MANUAL; all when absent. */
+  source?: 'SIMULATED' | 'DEMO_ORDER' | 'MANUAL';
+  /** First day counted, yyyy-MM-dd (UTC+7). */
+  from?: string;
+  /** First day no longer counted, yyyy-MM-dd (UTC+7). */
+  to?: string;
+  /** By net P/L; only CLOSED trades match. */
+  result?: 'WIN' | 'LOSS' | 'BREAKEVEN';
+  strategyId?: string;
   page: number;
   pageSize: number;
 }

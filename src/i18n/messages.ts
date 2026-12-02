@@ -98,6 +98,14 @@ export function errorText(copy: Copy, error: unknown): string {
               ? copy.blocked.statusBanned
               : copy.blocked.statusLocked,
         });
+      // R1-03: the SRS borrows MSG01 for a balance an order lacks (BR-77),
+      // with the asset where the field would go; the stable code says which
+      // text it really is, on every screen (an order, a plan's activation).
+      if (
+        problem.code === 'PAPER_INSUFFICIENT_BALANCE' ||
+        problem.code === 'PAPER_INSUFFICIENT_MARGIN'
+      )
+        return copy.paper.insufficientServer;
       const text = messageText(
         copy,
         problem.messageCode,

@@ -103,6 +103,19 @@ describe('member page (D-99)', () => {
       await screen.findByRole('heading', { name: /Lan Pham/ }),
     ).toBeTruthy();
     expect(screen.getByText('Swing trader, BTC and ETH')).toBeTruthy();
+    // R1-08 (TC_MEM_001): the counts the API gives, likes received among them.
+    const counts = Object.fromEntries(
+      Array.from(document.querySelectorAll('dl div')).map((row) => [
+        row.querySelector('dt')?.textContent,
+        row.querySelector('dd')?.textContent,
+      ]),
+    );
+    expect(counts).toMatchObject({
+      Followers: '1.2K',
+      Following: '4',
+      Posts: '3',
+      'Likes received': '10',
+    });
     expect(
       screen.getByRole('link', { name: 'x.com/lan_pham' }).getAttribute('href'),
     ).toBe('https://x.com/lan_pham');

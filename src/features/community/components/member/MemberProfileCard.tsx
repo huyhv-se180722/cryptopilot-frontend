@@ -106,6 +106,8 @@ export function MemberProfileCard({
           <Count label={m.followers} value={profile.followers} />
           <Count label={m.following} value={profile.following} />
           <Count label={m.posts} value={profile.posts} />
+          {/* R1-08 (TC_MEM_001): the likes their posts and comments drew. */}
+          <Count label={m.likes} value={profile.likesReceived} />
         </dl>
 
         {profile.bio && (

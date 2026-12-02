@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { buttonClassName } from '../../components/ui/button-styles';
 import { useCopy, useLocale } from '../../hooks/use-copy';
-import { usePlanLimit, usePlanTier } from '../../hooks/use-entitlement';
+import { usePlanLimit } from '../../hooks/use-entitlement';
+import { useHeldTier } from '../../features/subscription/hooks/use-billing';
 import { formatCopy } from '../../i18n/copy';
 import { DashboardCard } from '../../features/dashboard/components/DashboardCard';
 import { DashboardKpis } from '../../features/dashboard/components/DashboardKpis';
@@ -46,7 +47,7 @@ export function DashboardPage() {
     [pairs.data],
   );
   const board = useMarketTickers('spot', symbols);
-  const tier = usePlanTier() ?? '';
+  const tier = useHeldTier();
   const activeMax = usePlanLimit('ACTIVE_PLAN_MAX');
   const watchMax = usePlanLimit('WATCHLIST_MAX');
   const active = usePlanCount('ACTIVE');

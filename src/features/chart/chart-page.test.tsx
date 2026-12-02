@@ -222,6 +222,33 @@ describe('Chart screen (D-149, T-123)', () => {
     });
   });
 
+  // R1-01 (TC_SPA_020): "Open in Chart" carries the timeframe. Matrix:
+  // {valid ?tf, ?tf the market lacks, none} × remembered timeframe 1h.
+  it('opens at the timeframe the link asks for, and remembers it', async () => {
+    window.localStorage.setItem('cp-trade-timeframe', '1h');
+    await render('/chart/spot/BTCUSDT?tf=4h');
+    await screen.findByRole('toolbar', { name: 'Drawing tools' });
+    expect(
+      (screen.getByRole('radio', { name: '4h' }) as HTMLInputElement).checked ||
+        screen
+          .getByRole('radio', { name: '4h' })
+          .getAttribute('aria-checked') === 'true',
+    ).toBe(true);
+    expect(window.localStorage.getItem('cp-trade-timeframe')).toBe('4h');
+  });
+
+  it('ignores a timeframe the market does not have', async () => {
+    window.localStorage.setItem('cp-trade-timeframe', '15m');
+    await render('/chart/futures/SOLUSDT?tf=1s');
+    await screen.findByRole('toolbar', { name: 'Drawing tools' });
+    const chosen = screen.getByRole('radio', { name: '15m' });
+    expect(
+      (chosen as HTMLInputElement).checked ||
+        chosen.getAttribute('aria-checked') === 'true',
+    ).toBe(true);
+    expect(window.localStorage.getItem('cp-trade-timeframe')).toBe('15m');
+  });
+
   it('links the other charts to the Chart screen of their pair', async () => {
     await renderRoutes(
       [
