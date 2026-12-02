@@ -43,33 +43,35 @@ export function FeedFilters({
       aria-label={c.filtersLabel}
       className="mb-3 flex flex-wrap items-center gap-2"
     >
-      <input
-        aria-label={c.coinFilter}
-        placeholder={c.coinPlaceholder}
-        value={typed}
-        onChange={(event) => setTyped(event.target.value)}
-        onBlur={applyCoin}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') {
-            event.preventDefault();
-            applyCoin();
-          }
-        }}
-        className={classNames(
-          compact,
-          'w-36 uppercase placeholder:normal-case',
-        )}
-      />
-      <select
-        aria-label={c.marketFilter}
-        value={market}
-        onChange={(event) => onChange({ market: event.target.value })}
-        className={classNames(compact, 'w-36')}
-      >
-        <option value="">{c.marketAny}</option>
-        <option value="spot">{c.marketSpot}</option>
-        <option value="futures">{c.marketFutures}</option>
-      </select>
+      {/* fieldControlClass is w-full: each control gets its width from a box. */}
+      <span className="w-36">
+        <input
+          aria-label={c.coinFilter}
+          placeholder={c.coinPlaceholder}
+          value={typed}
+          onChange={(event) => setTyped(event.target.value)}
+          onBlur={applyCoin}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              applyCoin();
+            }
+          }}
+          className={classNames(compact, 'uppercase placeholder:normal-case')}
+        />
+      </span>
+      <span className="w-40">
+        <select
+          aria-label={c.marketFilter}
+          value={market}
+          onChange={(event) => onChange({ market: event.target.value })}
+          className={compact}
+        >
+          <option value="">{c.marketAny}</option>
+          <option value="spot">{c.marketSpot}</option>
+          <option value="futures">{c.marketFutures}</option>
+        </select>
+      </span>
     </div>
   );
 }
