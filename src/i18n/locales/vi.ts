@@ -404,7 +404,8 @@ export const vi: PartialCopy = {
     identityTitle: 'Tài khoản',
     emailLabel: 'Địa chỉ email',
     emailHint: 'Không thể đổi email đăng nhập tại đây.',
-    avatarPending: 'Chưa hỗ trợ tải ảnh đại diện.',
+    avatarSaved: 'Đã cập nhật ảnh đại diện.',
+    avatarRemoved: 'Đã xóa ảnh đại diện.',
     defaultsTitle: 'Thiết lập giao dịch mặc định',
     defaultsHint:
       'Vốn và % rủi ro mặc định được điền sẵn khi tạo plan giao dịch mới.',

@@ -144,6 +144,64 @@ describe('SCR-07 Profile tab', () => {
     );
   });
 
+  it('uploads an avatar and keeps the rest of the member page (D-99)', async () => {
+    const member = {
+      ...PROFILE,
+      bio: 'Swing trader',
+      websiteUrl: 'https://x.com/trader',
+      bannerUrl: 'https://img.example/banner.png',
+      bannerPublicId: 'cryptopilot/profiles/test/banner',
+    };
+    const profile = fakeProfile({ get: vi.fn(async () => member) });
+    await open(profile);
+    const file = new File(['image'], 'me.png', { type: 'image/png' });
+    await userEvent.upload(await screen.findByLabelText('Avatar'), file);
+
+    expect(await screen.findByText('Avatar updated.')).toBeTruthy();
+    expect(profile.uploadProfileImage).toHaveBeenCalledWith(
+      file,
+      expect.any(Function),
+    );
+    expect(profile.updateCommunityProfile).toHaveBeenCalledWith({
+      bio: 'Swing trader',
+      websiteUrl: 'https://x.com/trader',
+      avatarPublicId: 'cryptopilot/profiles/test/key',
+      bannerPublicId: 'cryptopilot/profiles/test/banner',
+    });
+    // The display name form is not saved by an avatar change.
+    expect(profile.update).not.toHaveBeenCalled();
+  });
+
+  it('removes the avatar and shows a refused upload', async () => {
+    const withAvatar = {
+      ...PROFILE,
+      avatarUrl: 'https://img.example/avatar.png',
+      avatarPublicId: 'cryptopilot/profiles/test/avatar',
+    };
+    const profile = fakeProfile({
+      get: vi.fn(async () => withAvatar),
+      uploadProfileImage: vi.fn(async () => {
+        throw refusal('MEDIA_INVALID', 'MSG32');
+      }),
+    });
+    await open(profile);
+    await userEvent.upload(
+      await screen.findByLabelText('Avatar'),
+      new File(['image'], 'me.png', { type: 'image/png' }),
+    );
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(profile.updateCommunityProfile).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(await screen.findByText('Avatar removed.')).toBeTruthy();
+    expect(profile.updateCommunityProfile).toHaveBeenCalledWith({
+      bio: null,
+      websiteUrl: null,
+      avatarPublicId: null,
+      bannerPublicId: null,
+    });
+  });
+
   it('shows the risk parameters with two decimals (CR-02)', async () => {
     await open(fakeProfile());
     expect(await screen.findByText('0.50 %')).toBeTruthy();
