@@ -15,6 +15,7 @@ import {
   User,
 } from 'lucide-react';
 import { CryptoPilotLogo } from '../../components/brand/CryptoPilotLogo';
+import { useOwnAvatarUrl } from '../../features/community/hooks/use-member-profile-edit';
 import { AiChatBubble } from '../../features/ai-assistant/components/AiChatBubble';
 import { NotificationBell } from '../../features/notifications/components/NotificationBell';
 import { DisclaimerFooter } from '../../components/layout/DisclaimerFooter';
@@ -48,6 +49,7 @@ export function TraderShell() {
   const navigate = useNavigate();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const user = auth.session?.user;
+  const avatarUrl = useOwnAvatarUrl(Boolean(user));
   const fullWidth = FULL_WIDTH.test(useLocation().pathname);
 
   useEffect(() => {
@@ -167,8 +169,16 @@ export function TraderShell() {
           <Menu
             label={copy.nav.account}
             trigger={
-              <span className="inline-flex size-8 items-center justify-center rounded-full border border-line bg-raised text-muted-dim hover:border-line-strong pointer-coarse:size-11">
-                <User size={13} aria-hidden="true" />
+              <span className="inline-flex size-8 items-center justify-center overflow-hidden rounded-full border border-line bg-raised text-muted-dim hover:border-line-strong pointer-coarse:size-11">
+                {avatarUrl ? (
+                  <img
+                    src={avatarUrl}
+                    alt=""
+                    className="size-full object-cover"
+                  />
+                ) : (
+                  <User size={13} aria-hidden="true" />
+                )}
               </span>
             }
             header={

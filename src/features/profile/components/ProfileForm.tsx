@@ -20,6 +20,7 @@ import {
   type ProfileFormValues,
 } from '../schemas';
 import { SectionTitle } from '../../../components/ui/SectionTitle';
+import { ProfileAvatar } from './ProfileAvatar';
 
 const FIELDS = [
   'displayName',
@@ -65,7 +66,6 @@ export function ProfileForm({
     defaultValues: toValues(profile),
   });
   const p = copy.profile;
-  const initial = profile.displayName.trim().charAt(0).toUpperCase();
 
   return (
     <form
@@ -97,17 +97,7 @@ export function ProfileForm({
       <Card padding="lg" className="mb-5">
         <SectionTitle>{p.identityTitle}</SectionTitle>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-          <div className="flex shrink-0 flex-col items-center gap-1.5 sm:w-24">
-            <div
-              aria-hidden="true"
-              className="flex size-14 items-center justify-center rounded-full bg-linear-135 from-primary to-accent text-xl font-bold text-white"
-            >
-              {initial}
-            </div>
-            <span className="text-center text-xs text-muted-x">
-              {p.avatarPending}
-            </span>
-          </div>
+          <ProfileAvatar profile={profile} onSaved={onSaved} />
           <div className="grid flex-1 gap-4 lg:grid-cols-2">
             <Input
               {...register('displayName')}
