@@ -22,6 +22,23 @@ export function useOwnProfile(enabled: boolean) {
 }
 
 /**
+ * The avatar of the signed-in account for the top bar. It shares the key of
+ * the own profile, so saving an avatar (Profile tab or member page) shows the
+ * new one there at once; `null` while loading, on error or without one.
+ */
+export function useOwnAvatarUrl(enabled: boolean): string | null {
+  const { profile } = useServices();
+  const own = useQuery({
+    queryKey: OWN_PROFILE_KEY,
+    enabled,
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: ({ signal }) => profile.get(signal),
+  });
+  return own.data?.avatarUrl ?? null;
+}
+
+/**
  * Saves the Edit dialog (D-99); the member page, the cards that show the
  * avatar and the own profile read again.
  */
