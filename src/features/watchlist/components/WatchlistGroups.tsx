@@ -83,6 +83,7 @@ function Row({
   disabled,
   first,
   last,
+  bottom,
   dragOver,
   onCreateAlert,
   onEdit,
@@ -97,6 +98,8 @@ function Row({
   disabled: boolean;
   first: boolean;
   last: boolean;
+  /** The bottom row of the whole list: rounds its corners to the panel's. */
+  bottom: boolean;
   dragOver: boolean;
   onCreateAlert: () => void;
   onEdit: () => void;
@@ -170,6 +173,7 @@ function Row({
         'flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line px-3 py-3 sm:px-4',
         COLUMNS,
         dragOver ? 'bg-primary-soft' : 'hover:bg-raised/40',
+        bottom && 'rounded-b-[11px]',
         !listed && 'opacity-70',
       )}
       draggable={!disabled}
@@ -347,7 +351,9 @@ export function WatchlistGroups({
     if (next) onReorder(next);
   };
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-surface">
+    // No overflow-hidden: it cut off the row menu of the bottom rows, Remove
+    // included. The rows touching the corners round themselves instead.
+    <div className="rounded-xl border border-line bg-surface">
       <div
         aria-hidden="true"
         className={classNames(
@@ -364,12 +370,18 @@ export function WatchlistGroups({
         <span>{w.colAlerts}</span>
         <span />
       </div>
-      {groups.map((group) => (
+      {groups.map((group, groupIndex) => (
         <section
           key={group.label ?? ''}
           aria-label={group.label ?? w.unlabelled}
         >
-          <h2 className="m-0 border-t border-line bg-surface-alt px-4 py-2 text-xs font-semibold text-muted">
+          <h2
+            className={classNames(
+              'm-0 border-t border-line bg-surface-alt px-4 py-2 text-xs font-semibold text-muted',
+              // Below 1024 px the column header is hidden and this is the top.
+              groupIndex === 0 && 'rounded-t-[11px] lg:rounded-none',
+            )}
+          >
             {formatCopy(w.groupCount, {
               label: group.label ?? w.unlabelled,
               count: group.items.length,
@@ -386,6 +398,10 @@ export function WatchlistGroups({
                 disabled={disabled}
                 first={index === 0}
                 last={index === group.items.length - 1}
+                bottom={
+                  groupIndex === groups.length - 1 &&
+                  index === group.items.length - 1
+                }
                 dragOver={over === item.id && dragged !== item.id}
                 onCreateAlert={() => onCreateAlert(item)}
                 onEdit={() => onEdit(item)}
