@@ -1099,6 +1099,8 @@ export interface MemberProfile {
   followedByMe: boolean;
   blockedByMe: boolean;
   me: boolean;
+  /** An administrator: neither followed nor blocked (D-125, TC_MEM_010). */
+  administrator: boolean;
   /** What the member wrote about themselves, or null (D-99). */
   bio: string | null;
   /** One https link the member gave, or null (D-99). */

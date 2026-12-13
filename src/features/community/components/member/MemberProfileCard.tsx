@@ -34,7 +34,10 @@ export function MemberProfileCard({
   const m = c.member;
   const name = profile.displayName;
   const handle = handleOf(name);
-  const canRelate = !profile.me && actions.role !== 'other';
+  // An administrator is neither followed nor blocked (D-125): the backend
+  // refuses both, so neither is offered (TC_MEM_010).
+  const canRelate =
+    !profile.me && !profile.administrator && actions.role !== 'other';
   const menu: MenuItem[] = [
     {
       id: 'copy-link',
