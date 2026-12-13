@@ -1,6 +1,12 @@
-import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { ChevronLeft, LogOut, SlidersHorizontal } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  ChevronLeft,
+  Loader2,
+  LogOut,
+  Share2,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { buttonClassName } from '../../components/ui/button-styles';
 import { ErrorState } from '../../components/feedback/States';
@@ -29,6 +35,12 @@ import {
   usePositionUpdates,
 } from '../../features/trading-plan/hooks/use-plans';
 import { pairLabel } from '../../utils/pair-label';
+import type { ChartCapture } from '../../features/chart/components/AnalysisChart';
+import {
+  canvasFile,
+  planSharePath,
+  planShareState,
+} from '../../features/community/components/plan-share';
 import { PlanChart } from './plan-chart';
 
 /**
@@ -39,8 +51,9 @@ import { PlanChart } from './plan-chart';
  * liquidation, the inputs, calculation snapshot, warnings, status history
  * and the actions; an executed plan shows its position, drawn on the chart
  * at its fill and current levels, whose stop loss and take profit can be
- * moved while it is open (D-124). The MSG42 disclaimer is in the shell
- * footer.
+ * moved while it is open (D-124). A plan past its draft can be shared in
+ * a community post with a picture of this chart (D-165). The MSG42
+ * disclaimer is in the shell footer.
  */
 export function PlanDetailPage() {
   const copy = useCopy();
@@ -57,6 +70,19 @@ export function PlanDetailPage() {
   usePositionUpdates();
   // The chart reads the candles of the plan's own market.
   const charted = pair && plan && pair.market === plan.market ? pair : null;
+  const navigate = useNavigate();
+  const capture = useRef<ChartCapture | null>(null);
+  const [capturing, setCapturing] = useState(false);
+
+  async function share() {
+    if (!plan) return;
+    setCapturing(true);
+    const canvas = capture.current?.() ?? null;
+    const name = `${pair?.symbol ?? 'plan'}-${plan.direction.toLowerCase()}.png`;
+    const image = canvas ? await canvasFile(canvas, name) : null;
+    setCapturing(false);
+    navigate(planSharePath(plan.id), { state: planShareState(image) });
+  }
 
   return (
     <div className="w-full">
@@ -104,7 +130,28 @@ export function PlanDetailPage() {
               </span>
               <DirectionText direction={plan.direction} />
               <PlanStatusBadge status={plan.status} />
-              <div className="ml-auto">
+              <div className="ml-auto flex flex-wrap items-center gap-2">
+                {plan.status !== 'DRAFT' && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => void share()}
+                    disabled={capturing}
+                    title={copy.community.sharedPlan.shareHint}
+                  >
+                    {capturing ? (
+                      <Loader2
+                        size={14}
+                        className="animate-spin"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Share2 size={14} aria-hidden="true" />
+                    )}
+                    {capturing
+                      ? copy.community.sharedPlan.capturing
+                      : copy.community.sharedPlan.share}
+                  </Button>
+                )}
                 <PlanActions plan={plan} />
               </div>
             </header>
@@ -117,6 +164,7 @@ export function PlanDetailPage() {
               {charted ? (
                 <PlanChart
                   pair={charted}
+                  captureRef={capture}
                   lines={planLines(plan, {
                     entry: p.colEntry,
                     stopLoss: p.colStopLoss,
