@@ -11,13 +11,15 @@ import {
   SentimentTag,
 } from './PostParts';
 import { ReactionBar } from './ReactionBar';
+import { SharedPlanCard } from './SharedPlanCard';
 import type { PostActions } from './use-post-interactions';
 
 /**
  * A card of CoinMarketCap Community (SCR-24, D-99): the author with their
  * Influence Score and Follow, the title, the text with its cashtags, the
  * media, the coins with their 24h change, the votes and the stats row.
- * Official posts carry the stronger border of a pinned card.
+ * Official posts carry the stronger border of a pinned card. A shared plan
+ * shows its levels and outcome above the media (D-165).
  */
 export function PostCard({
   post,
@@ -74,6 +76,11 @@ export function PostCard({
           text={post.excerpt}
           className="mt-1.5 line-clamp-4 text-sm leading-relaxed break-words whitespace-pre-line text-fg-2"
         />
+      )}
+      {post.plan && (
+        <div className="mt-3">
+          <SharedPlanCard plan={post.plan} compact />
+        </div>
       )}
       {post.cover && (
         <Link to={to} tabIndex={-1} aria-hidden="true">

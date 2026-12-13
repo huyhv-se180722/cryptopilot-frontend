@@ -11,6 +11,7 @@ import {
   decodeInfluencers,
   decodePostDetail,
   decodePostPage,
+  decodeSharedPlan,
   decodeUploadForm,
   encodePostDraft,
 } from './community-dto';
@@ -230,6 +231,67 @@ describe('community decoders', () => {
         sentiment: 'BEARISH',
       }).sentiment,
     ).toBe('BEARISH');
+  });
+
+  it('D-165 sends planId only when a plan is shared', () => {
+    const draft = {
+      title: 'Title here',
+      content: 'Body',
+      market: null,
+      coins: [],
+      media: [],
+    };
+    expect(encodePostDraft(draft)).not.toHaveProperty('planId');
+    expect(encodePostDraft({ ...draft, planId: 'p-1' }).planId).toBe('p-1');
+  });
+
+  it('D-165 decodes a shared plan and its outcome, and no plan as null', () => {
+    const plan = {
+      planId: '0199a2c4-0000-7000-8000-00000000a1b2',
+      symbol: 'BTCUSDT',
+      market: 'FUTURES',
+      direction: 'SHORT',
+      entryType: 'LIMIT',
+      entryPrice: '62000.000000000000',
+      stopLoss: '63000.000000000000',
+      takeProfit: '59000.000000000000',
+      invalidationPrice: null,
+      riskPercent: '1.000000',
+      leverage: 5,
+      marginMode: 'ISOLATED',
+      analysisTimeframe: '4h',
+      setupScoreAtPlan: '72.00',
+      setupScorePreset: 'SWING v1',
+      riskRewardRatio: '3.00000000',
+      netRiskReward: '2.71000000',
+      statusAtShare: 'ACTIVE',
+      activatedAt: '2026-12-01T03:00:00Z',
+      sharedAt: '2026-12-01T04:00:00Z',
+      outcome: {
+        state: 'CLOSED',
+        closeReason: 'TAKE_PROFIT',
+        realizedR: '1.90',
+        stopWidened: false,
+        levelsChanged: true,
+        sharedWhen: 'WHILE_OPEN',
+        filledAt: '2026-12-01T05:00:00Z',
+        closedAt: '2026-12-02T05:00:00Z',
+      },
+    };
+    expect(decodeSharedPlan(plan)).toMatchObject({
+      market: 'futures',
+      leverage: 5,
+      netRiskReward: '2.71000000',
+      outcome: { state: 'CLOSED', realizedR: '1.90', levelsChanged: true },
+    });
+    expect(decodeSharedPlan(null)).toBeNull();
+    expect(
+      decodePostPage({ items: [SUMMARY], page: 1, pageSize: 20, total: 1 })
+        .items[0]?.plan,
+    ).toBeNull();
+    expect(() =>
+      decodeSharedPlan({ ...plan, outcome: { ...plan.outcome, state: 'WON' } }),
+    ).toThrow();
   });
 });
 

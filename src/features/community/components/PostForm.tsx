@@ -69,6 +69,23 @@ interface MediaItem {
   controller: AbortController | null;
 }
 
+/** A file about to be uploaded, with its preview and the way to stop it. */
+function pendingItem(file: File, kind: PostMediaKind): MediaItem {
+  const preview = kind === 'IMAGE' ? URL.createObjectURL(file) : null;
+  return {
+    key: crypto.randomUUID(),
+    name: file.name,
+    kind,
+    preview,
+    status: 'uploading',
+    progress: 0,
+    ref: null,
+    error: null,
+    owned: preview !== null,
+    controller: new AbortController(),
+  };
+}
+
 type Field = 'category' | 'title' | 'content' | 'coins' | 'media';
 type FieldErrors = Partial<Record<Field, string | undefined>>;
 
@@ -84,6 +101,8 @@ export function PostForm({
   post,
   initialCoins = [],
   initialDraft,
+  initialImages,
+  initialMarket,
   official = false,
   videoAllowed,
   coinSuggestions,
@@ -96,6 +115,13 @@ export function PostForm({
   initialCoins?: readonly string[];
   /** A new post's text, stance and uploaded images from the Post dialog. */
   initialDraft?: Omit<ComposerDraft, 'coins'>;
+  /**
+   * Images of a new post to upload as soon as the form opens, such as the
+   * chart captured when a plan is shared (D-165).
+   */
+  initialImages?: readonly File[];
+  /** A new post's market, such as a shared plan's (D-165). */
+  initialMarket?: MarketType;
   /** An announcement of the administration console (UC-44). */
   official?: boolean;
   videoAllowed: boolean;
@@ -116,7 +142,9 @@ export function PostForm({
   const [content, setContent] = useState(
     post?.content ?? initialDraft?.content ?? '',
   );
-  const [market, setMarket] = useState<MarketType | ''>(post?.market ?? '');
+  const [market, setMarket] = useState<MarketType | ''>(
+    post?.market ?? initialMarket ?? '',
+  );
   const [sentiment, setSentiment] = useState<PostSentiment | ''>(
     post?.sentiment ?? initialDraft?.sentiment ?? '',
   );
@@ -124,21 +152,30 @@ export function PostForm({
     ...(post?.coins ?? initialCoins),
   ]);
   const [coinText, setCoinText] = useState('');
-  const [media, setMedia] = useState<MediaItem[]>(
-    () =>
-      post?.media.map((m) => ({
-        key: m.publicId,
-        name: m.publicId.split('/').pop() ?? m.publicId,
-        kind: m.kind,
-        preview: m.kind === 'VIDEO' ? m.thumbnailUrl : m.url,
-        status: 'ready',
-        progress: 1,
-        ref: { publicId: m.publicId, kind: m.kind },
-        error: null,
-        owned: false,
-        controller: null,
-      })) ??
-      initialDraft?.media.map((m) => ({
+  // Images handed over (a shared plan's chart, D-165) start as uploading.
+  // Their previews are not released with the form: React's second mount in
+  // development runs the release first and would leave a broken preview.
+  // One preview per shared plan lives until the page is left.
+  const [handedOver] = useState(() =>
+    (initialImages ?? []).slice(0, IMAGES_MAX).map((file) => ({
+      file,
+      item: { ...pendingItem(file, 'IMAGE'), owned: false },
+    })),
+  );
+  const [media, setMedia] = useState<MediaItem[]>(() => [
+    ...(post?.media.map((m): MediaItem => ({
+      key: m.publicId,
+      name: m.publicId.split('/').pop() ?? m.publicId,
+      kind: m.kind,
+      preview: m.kind === 'VIDEO' ? m.thumbnailUrl : m.url,
+      status: 'ready',
+      progress: 1,
+      ref: { publicId: m.publicId, kind: m.kind },
+      error: null,
+      owned: false,
+      controller: null,
+    })) ??
+      initialDraft?.media.map((m): MediaItem => ({
         key: m.ref.publicId,
         name: m.ref.publicId.split('/').pop() ?? m.ref.publicId,
         kind: m.ref.kind,
@@ -150,8 +187,9 @@ export function PostForm({
         owned: m.preview?.startsWith('blob:') ?? false,
         controller: null,
       })) ??
-      [],
-  );
+      []),
+    ...handedOver.map(({ item }) => item),
+  ]);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -185,24 +223,17 @@ export function PostForm({
   }
 
   function start(file: File, kind: PostMediaKind) {
-    const key = crypto.randomUUID();
-    const controller = new AbortController();
-    const preview = kind === 'IMAGE' ? URL.createObjectURL(file) : null;
-    setMedia((items) => [
-      ...items,
-      {
-        key,
-        name: file.name,
-        kind,
-        preview,
-        status: 'uploading',
-        progress: 0,
-        ref: null,
-        error: null,
-        owned: preview !== null,
-        controller,
-      },
-    ]);
+    const item = pendingItem(file, kind);
+    setMedia((items) => [...items, item]);
+    if (item.controller) send(item.key, kind, file, item.controller);
+  }
+
+  function send(
+    key: string,
+    kind: PostMediaKind,
+    file: File,
+    controller: AbortController,
+  ) {
     upload(
       file,
       kind,
@@ -220,6 +251,18 @@ export function PostForm({
       },
     );
   }
+
+  // Sent when the form opens and stopped when it goes; React's second mount
+  // in development stops the first upload and sends it again.
+  useEffect(() => {
+    const controllers = handedOver.map(({ item, file }) => {
+      const controller = new AbortController();
+      send(item.key, item.kind, file, controller);
+      return controller;
+    });
+    return () => controllers.forEach((controller) => controller.abort());
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- T-155: `send` only writes state through callbacks; the images are fixed when the form opens.
+  }, [handedOver]);
 
   function addFiles(files: FileList | null, kind: PostMediaKind) {
     if (!files || files.length === 0) return;

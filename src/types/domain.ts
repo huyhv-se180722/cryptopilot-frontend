@@ -938,6 +938,56 @@ interface PostBase {
   updatedAt: ISODateTime;
   /** When the author last saved an edit, or null if never (OBS-5). */
   editedAt: ISODateTime | null;
+  /** The author's plan the post shares, or null (D-165). */
+  plan: SharedPlan | null;
+}
+/**
+ * Where a shared plan stands now (D-165): WAITING for its entry, OPEN once
+ * filled, CLOSED with its result, or ended without a fill.
+ */
+export type SharedPlanState =
+  'WAITING' | 'OPEN' | 'CLOSED' | 'CANCELLED' | 'EXPIRED' | 'INVALIDATED';
+/** When the plan was shared against its fill and close (D-165). */
+export type SharedWhen = 'BEFORE_FILL' | 'WHILE_OPEN' | 'AFTER_CLOSE';
+/** The live outcome of a shared plan, read on every request (D-165). */
+export interface SharedPlanOutcome {
+  state: SharedPlanState;
+  closeReason: PositionCloseReason | null;
+  /** Realized R after fees and funding, two places; null until closed. */
+  realizedR: Decimal | null;
+  /** The stop loss was moved away from the entry after the fill. */
+  stopWidened: boolean;
+  /** The stop loss or take profit was changed after the fill. */
+  levelsChanged: boolean;
+  sharedWhen: SharedWhen;
+  filledAt: ISODateTime | null;
+  closedAt: ISODateTime | null;
+}
+/**
+ * A plan as its post shares it (D-165): the levels and ratios frozen when it
+ * was shared, never an amount of money or a quantity, and its live outcome.
+ */
+export interface SharedPlan {
+  planId: string;
+  symbol: string;
+  market: MarketType;
+  direction: PlanDirection;
+  entryType: PlanEntryType;
+  entryPrice: Decimal;
+  stopLoss: Decimal;
+  takeProfit: Decimal;
+  invalidationPrice: Decimal | null;
+  riskPercent: Decimal | null;
+  leverage: number | null;
+  analysisTimeframe: string | null;
+  setupScoreAtPlan: Decimal | null;
+  setupScorePreset: string | null;
+  riskRewardRatio: Decimal;
+  netRiskReward: Decimal | null;
+  statusAtShare: PlanStatus;
+  activatedAt: ISODateTime | null;
+  sharedAt: ISODateTime;
+  outcome: SharedPlanOutcome;
 }
 /** A feed card (SCR-24): the start of the text and the first media. */
 export interface PostSummary extends PostBase {
@@ -984,6 +1034,8 @@ export interface PostDraft {
   sentiment?: PostSentiment | null;
   /** Set only on an official post, which only an Admin publishes (BR-61). */
   officialCategory?: OfficialCategory;
+  /** The author's plan to share, on a new post only (D-165). */
+  planId?: string | null;
 }
 /** An official post of the administration console (UC-44, BR-61). */
 export interface AnnouncementDraft extends PostDraft {

@@ -53,6 +53,7 @@ const POST: PostSummary = {
   createdAt: '2026-10-25T08:00:00Z',
   updatedAt: '2026-10-25T08:00:00Z',
   editedAt: null,
+  plan: null,
 };
 
 function community(overrides: Partial<CommunityService>): CommunityService {
