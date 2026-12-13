@@ -347,6 +347,7 @@ export function createDevelopmentCommunity(
         post.editedAt === undefined
           ? null
           : new Date(post.editedAt).toISOString(),
+      plan: null,
     };
   }
   function summary(

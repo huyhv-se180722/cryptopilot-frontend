@@ -21,13 +21,19 @@ import type {
   PostSummary,
   PostType,
   PostVotes,
+  SharedPlan,
+  SharedPlanOutcome,
+  SharedPlanState,
+  SharedWhen,
   TokenMention,
 } from '../../types/domain';
 import {
+  decimal,
   flag,
   instant,
   integer,
   list,
+  nullableDecimal,
   nullableInstant,
   nullableText,
   oneOf,
@@ -113,6 +119,101 @@ export function decodeMedia(body: unknown): PostMedia {
   };
 }
 
+const PLAN_STATES: readonly SharedPlanState[] = [
+  'WAITING',
+  'OPEN',
+  'CLOSED',
+  'CANCELLED',
+  'EXPIRED',
+  'INVALIDATED',
+];
+const SHARED_WHEN: readonly SharedWhen[] = [
+  'BEFORE_FILL',
+  'WHILE_OPEN',
+  'AFTER_CLOSE',
+];
+
+function decodeOutcome(body: unknown): SharedPlanOutcome {
+  const value = record(body, 'plan.outcome');
+  const reason = value.closeReason;
+  return {
+    state: oneOf(PLAN_STATES, value.state, 'outcome.state'),
+    closeReason:
+      reason === null || reason === undefined
+        ? null
+        : oneOf(
+            ['TAKE_PROFIT', 'STOP_LOSS', 'MANUAL', 'LIQUIDATION'] as const,
+            reason,
+            'outcome.closeReason',
+          ),
+    realizedR: nullableDecimal(value.realizedR, 'outcome.realizedR'),
+    stopWidened: flag(value.stopWidened, 'outcome.stopWidened'),
+    levelsChanged: flag(value.levelsChanged, 'outcome.levelsChanged'),
+    sharedWhen: oneOf(SHARED_WHEN, value.sharedWhen, 'outcome.sharedWhen'),
+    filledAt: nullableInstant(value.filledAt ?? null, 'outcome.filledAt'),
+    closedAt: nullableInstant(value.closedAt ?? null, 'outcome.closedAt'),
+  };
+}
+
+/** `SharedPlanResponse` of a post (D-165); null when it shares none. */
+export function decodeSharedPlan(body: unknown): SharedPlan | null {
+  if (body === null || body === undefined) return null;
+  const value = record(body, 'plan');
+  const leverage = value.leverage;
+  return {
+    planId: text(value.planId, 'plan.planId'),
+    symbol: text(value.symbol, 'plan.symbol'),
+    market: marketOf(value.market, 'plan.market'),
+    direction: oneOf(['LONG', 'SHORT'] as const, value.direction, 'direction'),
+    entryType: oneOf(
+      ['LIMIT', 'MARKET', 'STOP'] as const,
+      value.entryType,
+      'entryType',
+    ),
+    entryPrice: decimal(value.entryPrice, 'plan.entryPrice'),
+    stopLoss: decimal(value.stopLoss, 'plan.stopLoss'),
+    takeProfit: decimal(value.takeProfit, 'plan.takeProfit'),
+    invalidationPrice: nullableDecimal(
+      value.invalidationPrice,
+      'plan.invalidationPrice',
+    ),
+    riskPercent: nullableDecimal(value.riskPercent, 'plan.riskPercent'),
+    leverage:
+      leverage === null || leverage === undefined
+        ? null
+        : integer(leverage, 'plan.leverage'),
+    analysisTimeframe: nullableText(
+      value.analysisTimeframe,
+      'plan.analysisTimeframe',
+    ),
+    setupScoreAtPlan: nullableDecimal(
+      value.setupScoreAtPlan,
+      'plan.setupScoreAtPlan',
+    ),
+    setupScorePreset: nullableText(
+      value.setupScorePreset,
+      'plan.setupScorePreset',
+    ),
+    riskRewardRatio: decimal(value.riskRewardRatio, 'plan.riskRewardRatio'),
+    netRiskReward: nullableDecimal(value.netRiskReward, 'plan.netRiskReward'),
+    statusAtShare: oneOf(
+      [
+        'DRAFT',
+        'ACTIVE',
+        'EXECUTED',
+        'CANCELLED',
+        'EXPIRED',
+        'INVALIDATED',
+      ] as const,
+      value.statusAtShare,
+      'plan.statusAtShare',
+    ),
+    activatedAt: nullableInstant(value.activatedAt ?? null, 'activatedAt'),
+    sharedAt: instant(value.sharedAt, 'plan.sharedAt'),
+    outcome: decodeOutcome(value.outcome),
+  };
+}
+
 function decodeBase(value: Record<string, unknown>) {
   const market = value.marketType;
   const category = value.officialCategory;
@@ -142,6 +243,7 @@ function decodeBase(value: Record<string, unknown>) {
     createdAt: instant(value.createdAt, 'createdAt'),
     updatedAt: instant(value.updatedAt, 'updatedAt'),
     editedAt: nullableInstant(value.editedAt ?? null, 'editedAt'),
+    plan: decodeSharedPlan(value.plan),
   };
 }
 
@@ -377,6 +479,7 @@ export function encodePostDraft(draft: PostDraft) {
       mediaType: item.kind,
     })),
     sentiment: draft.sentiment ?? null,
+    ...(draft.planId ? { planId: draft.planId } : {}),
     ...(draft.officialCategory
       ? { officialCategory: draft.officialCategory }
       : {}),

@@ -163,6 +163,7 @@ describe('community screens', () => {
       createdAt: '2026-10-22T08:00:00Z',
       updatedAt: '2026-10-22T08:00:00Z',
       editedAt: null,
+      plan: null,
       content: 'Some text',
       media: [
         {

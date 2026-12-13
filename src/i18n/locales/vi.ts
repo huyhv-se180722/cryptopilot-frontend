@@ -84,6 +84,8 @@ export const vi: PartialCopy = {
     MSG63:
       'Giao dịch trên {market} đang tạm dừng từ {since} ({state}). Vui lòng thử lại khi thị trường mở lại.',
     MSG64: 'Không được phép thay đổi trạng thái tài khoản này.',
+    MSG66:
+      'Không thể chia sẻ plan này: plan nháp không được chia sẻ và mỗi plan chỉ được chia sẻ trong một bài viết.',
     MSG65:
       'Gói {plan} của bạn được cấp mà không qua thanh toán nên không có kỳ gói để tính số lần đặt lại ví demo.',
     MSG58:
@@ -2090,6 +2092,53 @@ export const vi: PartialCopy = {
       'Các cặp Spot và Futures được bật trên CryptoPilot, giá trực tiếp.',
   },
   community: {
+    sharedPlan: {
+      label: 'Plan được chia sẻ',
+      share: 'Chia sẻ lên cộng đồng',
+      shareHint:
+        'Mở bài viết mới đã gắn plan này kèm ảnh chụp chart. Số tiền và khối lượng không được chia sẻ.',
+      capturing: 'Đang chụp chart…',
+      attached: 'Bài viết này chia sẻ plan của bạn',
+      attachedHint:
+        'Các mức giá được lưu như hiện tại; kết quả sẽ tự cập nhật.',
+      remove: 'Không chia sẻ plan',
+      title: 'Plan {direction} {symbol}',
+      content:
+        '{direction} {symbol} ({market}), vào lệnh {entryType} tại {entry}. Stop loss {stopLoss}, take profit {takeProfit}, R:R {rr}.',
+      entry: 'Entry',
+      stopLoss: 'Stop loss',
+      takeProfit: 'Take profit',
+      invalidation: 'Vô hiệu tại',
+      rr: 'R:R',
+      netRr: 'R:R ròng',
+      risk: 'Rủi ro',
+      setupScore: 'Điểm setup',
+      timeframe: 'Khung thời gian',
+      open: 'Xem plan',
+      states: {
+        WAITING: 'Chờ khớp lệnh',
+        OPEN: 'Đang mở vị thế',
+        CLOSED: 'Đã đóng',
+        CANCELLED: 'Đã huỷ',
+        EXPIRED: 'Hết hạn',
+        INVALIDATED: 'Bị vô hiệu',
+      },
+      reasons: {
+        TAKE_PROFIT: 'Chạm take profit',
+        STOP_LOSS: 'Chạm stop loss',
+        MANUAL: 'Đóng thủ công',
+        LIQUIDATION: 'Bị thanh lý',
+      },
+      when: {
+        BEFORE_FILL: 'Chia sẻ trước khi khớp',
+        WHILE_OPEN: 'Chia sẻ khi đang mở',
+        AFTER_CLOSE: 'Chia sẻ sau khi đóng',
+      },
+      result: 'Kết quả {r}R',
+      stopWidened: 'Đã nới stop loss',
+      levelsChanged: 'Đã sửa SL/TP sau khi khớp',
+      outcomeLabel: 'Kết quả',
+    },
     title: 'Cộng đồng',
     subtitle: 'Phân tích, câu hỏi và thảo luận từ các trader trên CryptoPilot.',
     guestSubtitle:
