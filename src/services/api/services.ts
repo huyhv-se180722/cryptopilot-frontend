@@ -1,5 +1,6 @@
 import type { AuthService } from '../auth/contracts';
 import type {
+  AcademyAdminService,
   AcademyService,
   AdminPairService,
   AdminService,
@@ -62,6 +63,7 @@ export interface Services {
   community: CommunityService;
   news: NewsService;
   academy: AcademyService;
+  academyAdmin: AcademyAdminService;
   newsAdmin: NewsAdminService;
   notifications: NotificationService;
   moderation: ModerationService;

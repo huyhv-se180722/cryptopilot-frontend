@@ -2149,6 +2149,63 @@ export interface AcademyProgress {
   pathTotal: number;
 }
 
+/** Where an Academy lesson stands for readers: only PUBLISHED is shown (T-114). */
+export type AcademyArticleStatus = 'DRAFT' | 'PUBLISHED' | 'HIDDEN';
+/** A row of the Academy console's lesson list, any status. */
+export interface AdminAcademyArticleSummary {
+  id: string;
+  slug: string;
+  title: string;
+  topicSlug: string;
+  topicName: string;
+  level: AcademyLevel;
+  status: AcademyArticleStatus;
+  sortOrder: number;
+  pathOrder: number | null;
+  publishedAt: ISODateTime | null;
+  updatedAt: ISODateTime;
+}
+export interface AdminAcademyArticlePage {
+  items: readonly AdminAcademyArticleSummary[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+/** What the Academy lesson form sends; `version` names the copy edited. */
+export interface AcademyArticleDraft {
+  topic: string;
+  slug: string;
+  title: string;
+  summary: string;
+  body: string;
+  level: AcademyLevel;
+  readingMinutes: number;
+  sortOrder: number;
+  pathOrder: number | null;
+  appLink: string | null;
+  coverImageUrl: string | null;
+  coverCredit: string | null;
+}
+/** A lesson as the editor opens it, whatever its status. */
+export interface AdminAcademyArticle extends AcademyArticleDraft {
+  id: string;
+  status: AcademyArticleStatus;
+  publishedAt: ISODateTime | null;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+  version: number;
+}
+/** A topic of the Academy console with its number of lessons. */
+export interface AdminAcademyTopic {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  sortOrder: number;
+  articles: number;
+  version: number;
+}
+
 /** Whether a pair is offered at all (UC-45); its markets switch on and off apart. */
 export type PairStatus = 'ACTIVE' | 'INACTIVE';
 /** What the exchange reports for a pair on one market (NSF-01). */
