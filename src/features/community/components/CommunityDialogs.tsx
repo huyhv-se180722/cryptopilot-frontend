@@ -35,11 +35,14 @@ export function ReportDialog({
   open,
   onClose,
   onSubmit,
+  target = 'post',
 }: {
   open: boolean;
   onClose: () => void;
   /** Resolves with the refusal, if any. */
   onSubmit: (report: PostReport) => Promise<unknown>;
+  /** A comment is reported with the same reasons (D-125). */
+  target?: 'post' | 'comment';
 }) {
   const r = useCopy().community.reportDialog;
   const formId = useId();
@@ -48,8 +51,8 @@ export function ReportDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => !next && onClose()}
-      title={r.title}
-      description={r.description}
+      title={target === 'comment' ? r.commentTitle : r.title}
+      description={target === 'comment' ? r.commentDescription : r.description}
       accent="warning"
       footer={
         <>
@@ -110,6 +113,8 @@ function ReportForm({
     if (!refusal) return;
     const problem = problemOf(refusal);
     if (problem?.code === 'POST_ALREADY_REPORTED') setNotice(r.already);
+    else if (problem?.code === 'COMMENT_ALREADY_REPORTED')
+      setNotice(r.commentAlready);
     else if (problem?.fieldErrors.description) setFieldError(r.detailsRequired);
     else setNotice(errorText(copy, refusal));
   }

@@ -1198,6 +1198,52 @@ export interface ModerationCase {
   post: PostDetail;
   reports: readonly ModerationReport[];
 }
+/** A decision on the open reports of a comment (D-125). */
+export type CommentModerationAction =
+  'HIDE_COMMENT' | 'REMOVE_COMMENT' | 'DISMISS' | 'WARN_USER' | 'BAN_USER';
+export type CommentStatus = 'PUBLISHED' | 'HIDDEN' | 'DELETED';
+/** A comment as a moderator sees it, whatever its status (D-125). */
+export interface ModeratedComment {
+  id: string;
+  postId: string;
+  postTitle: string;
+  author: PostAuthor;
+  content: string;
+  status: CommentStatus;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+}
+/** One comment of the reported-comments queue with its open reports gathered. */
+export interface CommentQueueItem {
+  comment: ModeratedComment;
+  reportCount: number;
+  reasons: readonly ReportReason[];
+  firstReportedAt: ISODateTime;
+  lastReportedAt: ISODateTime;
+}
+export interface CommentQueuePage {
+  items: readonly CommentQueueItem[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+/** A report of a comment, with the text the comment had when reported. */
+export interface CommentModerationReport extends ModerationReport {
+  reportedContent: string;
+}
+/** A reported comment as a moderator opens it; its reports become REVIEWING. */
+export interface CommentModerationCase {
+  comment: ModeratedComment;
+  reports: readonly CommentModerationReport[];
+}
+export interface CommentModerationResult {
+  commentId: string;
+  action: CommentModerationAction;
+  commentStatus: CommentStatus;
+  resolvedReports: number;
+  /** True when this decision banned the author (not one banned before). */
+  authorBanned: boolean;
+}
 export interface ModerationResult {
   postId: string;
   action: ModerationAction;

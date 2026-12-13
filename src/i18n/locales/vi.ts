@@ -2429,6 +2429,8 @@ export const vi: PartialCopy = {
       loadMore: 'Xem thêm bình luận',
       length: 'Bình luận dài từ 1 đến 2.000 ký tự.',
       label: 'Nội dung bình luận',
+      report: 'Báo cáo',
+      reportLabel: 'Báo cáo bình luận của {name}',
     },
     form: {
       newTitle: 'Bài viết mới',
@@ -2485,6 +2487,10 @@ export const vi: PartialCopy = {
       detailsRequired: 'Hãy mô tả vấn đề khi chọn Khác.',
       submit: 'Gửi báo cáo',
       already: 'Bạn đã báo cáo bài viết này rồi.',
+      commentTitle: 'Báo cáo bình luận',
+      commentDescription:
+        'Cho người kiểm duyệt biết vì sao bình luận này vi phạm quy tắc cộng đồng.',
+      commentAlready: 'Bạn đã báo cáo bình luận này rồi.',
     },
     otherInfluencers: 'Thành viên ảnh hưởng khác',
     member: {
@@ -2698,6 +2704,48 @@ export const vi: PartialCopy = {
     restoreAuthorBanned:
       'Tác giả đang bị cấm. Hãy gỡ lệnh cấm trước khi khôi phục bài viết.',
     restoreGone: 'Bài viết này không còn bị ẩn. Danh sách đã được làm mới.',
+    tabComments: 'Bình luận bị báo cáo',
+    comments: {
+      caption: 'Các bình luận có báo cáo đang mở',
+      colComment: 'Bình luận',
+      colPost: 'Thuộc bài viết',
+      empty: 'Không có bình luận nào bị báo cáo',
+      emptyHint:
+        'Bình luận bị báo cáo sẽ hiện ở đây cho tới khi người kiểm duyệt quyết định.',
+      review: 'Xem xét bình luận của {name}',
+      caseTitle: 'Xem xét bình luận bị báo cáo',
+      caseHint:
+        'Khi mở bình luận này, các báo cáo của nó được chuyển sang đang xem xét. Quyết định một lần cho tất cả.',
+      onPost: 'Trong bài viết "{title}"',
+      reportedText: 'Nội dung lúc bị báo cáo',
+      DISMISS: 'Giữ bình luận',
+      DISMISSHint: 'Các báo cáo bị bác bỏ và bình luận được giữ lại.',
+      WARN_USER: 'Cảnh cáo tác giả',
+      WARN_USERHint: 'Bình luận được giữ lại; tác giả nhận được thông báo.',
+      HIDE_COMMENT: 'Ẩn bình luận',
+      HIDE_COMMENTHint: 'Ẩn với mọi người đọc. Có thể khôi phục.',
+      REMOVE_COMMENT: 'Gỡ bình luận',
+      REMOVE_COMMENTHint: 'Bị xóa với mọi người trừ quản trị viên.',
+      BAN_USER: 'Cấm tác giả',
+      BAN_USERHint:
+        'Tài khoản bị cấm, các phiên đăng nhập kết thúc và bình luận bị ẩn.',
+      confirmREMOVE_COMMENT: 'Gỡ bình luận này?',
+      confirmREMOVE_COMMENTBody:
+        'Bình luận bị xóa với mọi người trừ quản trị viên và không thể khôi phục. Các báo cáo được xử lý và tác giả nhận được thông báo.',
+      confirmBAN_USERBody:
+        'Tài khoản bị cấm và đăng xuất khỏi mọi nơi, bình luận này bị ẩn. Các báo cáo được xử lý và tác giả nhận được thông báo.',
+      doneDISMISS: 'Đã bác bỏ các báo cáo; bình luận được giữ lại.',
+      doneWARN_USER: 'Đã cảnh cáo tác giả; bình luận được giữ lại.',
+      doneHIDE_COMMENT: 'Đã ẩn bình luận.',
+      doneREMOVE_COMMENT: 'Đã gỡ bình luận.',
+      doneBAN_USER: 'Đã cấm tác giả và ẩn bình luận.',
+      doneBanBefore: 'Đã ẩn bình luận; tác giả đã bị cấm từ trước.',
+      restore: 'Khôi phục bình luận',
+      restoreHint: 'Bình luận này đang bị ẩn. Khôi phục sẽ hiện lại bình luận.',
+      restored: 'Đã hiện lại bình luận.',
+      restoreAuthorBanned:
+        'Tác giả đã bị cấm. Hãy gỡ lệnh cấm trước khi khôi phục bình luận này.',
+    },
   },
   adminPairs: {
     title: 'Cặp giao dịch',

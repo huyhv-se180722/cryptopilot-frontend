@@ -97,7 +97,7 @@ function anyText(value: unknown, name: string): string {
   return value;
 }
 
-function decodeAuthor(body: unknown): PostAuthor {
+export function decodeAuthor(body: unknown): PostAuthor {
   const value = record(body, 'author');
   return {
     userId: text(value.userId, 'author.userId'),

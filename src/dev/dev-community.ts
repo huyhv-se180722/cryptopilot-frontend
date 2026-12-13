@@ -116,6 +116,8 @@ interface StoredComment {
   updatedAt: number;
   editedAt?: number;
   likes: Set<string>;
+  /** Hidden or removed by a moderator (D-125): gone for every reader. */
+  moderated?: 'HIDDEN' | 'DELETED';
 }
 
 const IMAGE_FORM: UploadForm = {
@@ -215,6 +217,17 @@ export function createDevelopmentCommunity(
     status: 'OPEN',
     createdAt: built - seed.hoursAgo * 60 * MINUTE,
   }));
+  interface StoredCommentReport {
+    id: string;
+    commentId: string;
+    reporterId: string;
+    reason: ReportReason;
+    description: string | null;
+    reportedContent: string;
+    status: ReportStatus;
+    createdAt: number;
+  }
+  let commentReports: StoredCommentReport[] = [];
   const banned = new Set<string>();
   const uploads = new Map<string, PostMedia>();
   let sequence = 0;
@@ -527,7 +540,7 @@ export function createDevelopmentCommunity(
     const replies =
       c.parentId === null
         ? [...comments.values()]
-            .filter((r) => r.parentId === c.id && !r.deleted)
+            .filter((r) => r.parentId === c.id && !r.deleted && !r.moderated)
             .sort((a, b) => a.createdAt - b.createdAt)
             .map((r) => commentOf(r, key, me))
         : [];
@@ -725,6 +738,7 @@ export function createDevelopmentCommunity(
           (c) =>
             c.postId === postId &&
             c.parentId === null &&
+            !c.moderated &&
             (!c.deleted || all.some((r) => r.parentId === c.id && !r.deleted)),
         )
         .sort((a, b) => a.createdAt - b.createdAt);
@@ -800,6 +814,36 @@ export function createDevelopmentCommunity(
         reporterId: who.key,
         reason: report.reason,
         description: description === '' ? null : description,
+        status: 'OPEN',
+        createdAt: Date.now(),
+      });
+    },
+    async reportComment(commentId, report) {
+      await pause();
+      const who = await trader();
+      const comment = comments.get(commentId);
+      if (!comment || comment.deleted || comment.moderated) return notFound();
+      seenPost(comment.postId, who.key);
+      const description = report.description?.trim() ?? '';
+      if (report.reason === 'OTHER' && description === '')
+        refuse(400, 'VALIDATION_FAILED', 'MSG01', { description: 'MSG01' });
+      if (description.length > 500)
+        refuse(400, 'VALIDATION_FAILED', 'MSG01', { description: 'MSG01' });
+      if (comment.authorId === who.key)
+        refuse(409, 'COMMENT_REPORT_OWN_COMMENT', 'MSG43');
+      if (
+        commentReports.some(
+          (r) => r.commentId === commentId && r.reporterId === who.key,
+        )
+      )
+        refuse(409, 'COMMENT_ALREADY_REPORTED', 'MSG34');
+      commentReports.push({
+        id: nextId('dev-comment-report'),
+        commentId,
+        reporterId: who.key,
+        reason: report.reason,
+        description: description === '' ? null : description,
+        reportedContent: comment.content,
         status: 'OPEN',
         createdAt: Date.now(),
       });
@@ -1120,6 +1164,25 @@ export function createDevelopmentCommunity(
         (r.status === 'OPEN' || r.status === 'REVIEWING'),
     );
   const anyPost = (id: string) => posts.get(id) ?? notFound();
+  const openCommentReports = (commentId: string) =>
+    commentReports.filter(
+      (r) =>
+        r.commentId === commentId &&
+        (r.status === 'OPEN' || r.status === 'REVIEWING'),
+    );
+  const anyComment = (id: string) => comments.get(id) ?? notFound();
+  function moderated(c: StoredComment) {
+    return {
+      id: c.id,
+      postId: c.postId,
+      postTitle: posts.get(c.postId)?.title ?? '',
+      author: authorOf(c.authorId, null),
+      content: c.content,
+      status: c.moderated ?? (c.deleted ? 'DELETED' : 'PUBLISHED'),
+      createdAt: new Date(c.createdAt).toISOString(),
+      updatedAt: new Date(c.updatedAt).toISOString(),
+    } as const;
+  }
 
   /**
    * SCR-36 over the same posts: deciding hides, removes or keeps them for
@@ -1227,6 +1290,98 @@ export function createDevelopmentCommunity(
       post.status = 'PUBLISHED';
       post.updatedAt = Date.now();
       return detail(post, null, null);
+    },
+    async commentQueue(pageNo, pageSize, signal) {
+      await pause(signal);
+      await admin();
+      const ids = [
+        ...new Set(
+          commentReports
+            .filter((r) => r.status !== 'RESOLVED')
+            .map((r) => r.commentId),
+        ),
+      ];
+      const rows = ids
+        .map((commentId) => {
+          const open = openCommentReports(commentId);
+          const times = open.map((r) => r.createdAt);
+          return {
+            comment: moderated(anyComment(commentId)),
+            reportCount: open.length,
+            reasons: [...new Set(open.map((r) => r.reason))],
+            firstReportedAt: new Date(Math.min(...times)).toISOString(),
+            lastReportedAt: new Date(Math.max(...times)).toISOString(),
+          };
+        })
+        .sort(
+          (a, b) =>
+            Date.parse(a.firstReportedAt) - Date.parse(b.firstReportedAt),
+        );
+      return page(rows, pageNo, pageSize);
+    },
+    async openComment(commentId) {
+      await pause();
+      await admin();
+      const comment = anyComment(commentId);
+      const open = openCommentReports(commentId);
+      if (open.length === 0) return notFound();
+      for (const r of open) r.status = 'REVIEWING';
+      return {
+        comment: moderated(comment),
+        reports: open
+          .sort((a, b) => a.createdAt - b.createdAt)
+          .map((r) => ({
+            id: r.id,
+            reporter: authorOf(r.reporterId, null),
+            reason: r.reason,
+            description: r.description,
+            reportedContent: r.reportedContent,
+            status: r.status,
+            createdAt: new Date(r.createdAt).toISOString(),
+          })),
+      };
+    },
+    async decideComment(commentId, action, note) {
+      await pause();
+      await admin();
+      const comment = anyComment(commentId);
+      const open = openCommentReports(commentId);
+      if (open.length === 0) return notFound();
+      if (note !== null && note.length > 500)
+        refuse(400, 'VALIDATION_FAILED', 'MSG01', { note: 'MSG01' });
+      let authorBanned = false;
+      if (action === 'BAN_USER') {
+        if (comment.authorId === DEV_ADMIN_AUTHOR.userId)
+          refuse(409, 'MODERATION_BAN_ADMIN_REFUSED', 'MSG62');
+        authorBanned = !banned.has(comment.authorId);
+        banned.add(comment.authorId);
+      }
+      if (action === 'HIDE_COMMENT' || action === 'BAN_USER')
+        comment.moderated = 'HIDDEN';
+      if (action === 'REMOVE_COMMENT') comment.moderated = 'DELETED';
+      if (comment.moderated) comment.updatedAt = Date.now();
+      const ids = new Set(open.map((r) => r.id));
+      commentReports = commentReports.map((r) =>
+        ids.has(r.id) ? { ...r, status: 'RESOLVED' } : r,
+      );
+      return {
+        commentId,
+        action,
+        commentStatus: moderated(comment).status,
+        resolvedReports: open.length,
+        authorBanned,
+      };
+    },
+    async restoreComment(commentId) {
+      await pause();
+      await admin();
+      const comment = anyComment(commentId);
+      if (comment.moderated !== 'HIDDEN')
+        refuse(409, 'COMMENT_NOT_HIDDEN', 'MSG43');
+      if (banned.has(comment.authorId)) refuse(409, 'AUTHOR_BANNED', 'MSG43');
+      delete comment.moderated;
+      comment.updatedAt = Date.now();
+      return moderated(comment);
     },
   };
 

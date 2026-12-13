@@ -11,7 +11,7 @@ import {
 import { useCopy } from '../../../hooks/use-copy';
 import { useToast } from '../../../hooks/use-toast';
 import { formatCopy } from '../../../i18n/copy';
-import { errorText } from '../../../i18n/messages';
+import { errorText, messageText } from '../../../i18n/messages';
 import type { PostComment } from '../../../types/domain';
 import { classNames } from '../../../utils/class-names';
 import { formatInstantUtc } from '../../../utils/instant-format';
@@ -19,8 +19,9 @@ import {
   useCommentActions,
   useComments,
   useReaction,
+  useReportComment,
 } from '../hooks/use-community';
-import { ConfirmDeleteDialog } from './CommunityDialogs';
+import { ConfirmDeleteDialog, ReportDialog } from './CommunityDialogs';
 import { memberPath, postAge, wasEdited } from './post-format';
 import { AuthorAvatar } from './PostParts';
 
@@ -30,6 +31,7 @@ const MAX = 2_000;
  * SCR-25 comments (SRS 3.7.3, UC-30, UC-31): threads oldest first with
  * replies one level in, like (BR-45), reply, edit and delete of own
  * comments; a deleted comment with replies reads "Comment deleted".
+ * Another member's comment can be reported to the moderators (D-125).
  */
 export function CommentSection({
   postId,
@@ -49,6 +51,8 @@ export function CommentSection({
   const reaction = useReaction();
   const [replyTo, setReplyTo] = useState<PostComment | null>(null);
   const [deleting, setDeleting] = useState<PostComment | null>(null);
+  const [reporting, setReporting] = useState<PostComment | null>(null);
+  const report = useReportComment();
 
   const threads = comments.data?.pages.flatMap((p) => p.items) ?? [];
 
@@ -78,6 +82,7 @@ export function CommentSection({
       onLike={() => void like(comment)}
       onReply={() => (canWrite ? setReplyTo(comment) : onGuest())}
       onDelete={() => setDeleting(comment)}
+      onReport={() => (canWrite ? setReporting(comment) : onGuest())}
       onEdit={async (content) => {
         const result = await edit.run(comment.id, content);
         return result.status === 'error' ? result.error : null;
@@ -173,6 +178,21 @@ export function CommentSection({
         pending={remove.pending}
         onClose={() => setDeleting(null)}
         onConfirm={() => void confirmDelete()}
+      />
+      <ReportDialog
+        target="comment"
+        open={reporting !== null}
+        onClose={() => setReporting(null)}
+        onSubmit={async (value) => {
+          if (!reporting) return null;
+          const result = await report.run(reporting.id, value);
+          if (result.status === 'success') {
+            setReporting(null);
+            show({ tone: 'success', message: messageText(copy, 'MSG34') });
+            return null;
+          }
+          return result.status === 'error' ? result.error : null;
+        }}
       />
     </section>
   );
@@ -297,6 +317,7 @@ function CommentItem({
   onLike,
   onReply,
   onDelete,
+  onReport,
   onEdit,
   likePending,
 }: {
@@ -305,6 +326,7 @@ function CommentItem({
   onLike: () => void;
   onReply: () => void;
   onDelete: () => void;
+  onReport: () => void;
   onEdit: (content: string) => Promise<unknown>;
   likePending: boolean;
 }) {
@@ -433,6 +455,18 @@ function CommentItem({
                   {t.delete}
                 </button>
               </>
+            )}
+            {!comment.mine && (
+              <button
+                type="button"
+                onClick={onReport}
+                aria-label={formatCopy(t.reportLabel, {
+                  name: author.displayName ?? c.noName,
+                })}
+                className="font-medium text-muted-x hover:text-warning pointer-coarse:min-h-10"
+              >
+                {t.report}
+              </button>
             )}
           </div>
         )}

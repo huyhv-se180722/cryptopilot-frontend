@@ -6,7 +6,10 @@ import {
 } from '@tanstack/react-query';
 import { useMutation } from '../../../hooks/use-mutation';
 import { useServices } from '../../../hooks/use-services';
-import type { ModerationAction } from '../../../types/domain';
+import type {
+  CommentModerationAction,
+  ModerationAction,
+} from '../../../types/domain';
 
 export const MODERATION_KEY = ['moderation'] as const;
 const QUEUE_KEY = [...MODERATION_KEY, 'queue'] as const;
@@ -15,6 +18,7 @@ const COMMUNITY_KEY = ['community'] as const;
 export const QUEUE_PAGE_SIZE = 20;
 
 const HIDDEN_KEY = [...MODERATION_KEY, 'hidden'] as const;
+const COMMENT_QUEUE_KEY = [...MODERATION_KEY, 'comment-queue'] as const;
 
 /** SCR-36: posts with open reports, reported longest ago first. */
 export function useModerationQueue(page: number) {
@@ -102,6 +106,76 @@ export function useRestorePost() {
           client.invalidateQueries({ queryKey: COMMUNITY_KEY }),
         ]);
         return post;
+      },
+      [moderation, client],
+    ),
+  );
+}
+
+/** D-125: comments with open reports, reported longest ago first. */
+export function useCommentQueue(page: number) {
+  const { moderation } = useServices();
+  return useQuery({
+    queryKey: [...COMMENT_QUEUE_KEY, page],
+    queryFn: ({ signal }) =>
+      moderation.commentQueue(page, QUEUE_PAGE_SIZE, signal),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * Opens a reported comment with its reports, which the backend marks
+ * REVIEWING: read once per opening, like a reported post.
+ */
+export function useCommentCase(commentId: string | null) {
+  const { moderation } = useServices();
+  return useQuery({
+    queryKey: [...MODERATION_KEY, 'comment-case', commentId],
+    enabled: commentId !== null,
+    queryFn: () => moderation.openComment(commentId ?? ''),
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+}
+
+/** One decision for all open reports of a comment (D-125). */
+export function useCommentDecision() {
+  const { moderation } = useServices();
+  const client = useQueryClient();
+  return useMutation(
+    useCallback(
+      async (
+        commentId: string,
+        action: CommentModerationAction,
+        note: string | null,
+      ) => {
+        const result = await moderation.decideComment(commentId, action, note);
+        await Promise.all([
+          client.invalidateQueries({ queryKey: COMMENT_QUEUE_KEY }),
+          client.invalidateQueries({ queryKey: COMMUNITY_KEY }),
+        ]);
+        return result;
+      },
+      [moderation, client],
+    ),
+  );
+}
+
+/** Shows a hidden comment again (D-125). */
+export function useRestoreComment() {
+  const { moderation } = useServices();
+  const client = useQueryClient();
+  return useMutation(
+    useCallback(
+      async (commentId: string) => {
+        const comment = await moderation.restoreComment(commentId);
+        await Promise.all([
+          client.invalidateQueries({ queryKey: COMMENT_QUEUE_KEY }),
+          client.invalidateQueries({ queryKey: COMMUNITY_KEY }),
+        ]);
+        return comment;
       },
       [moderation, client],
     ),
