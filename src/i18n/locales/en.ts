@@ -2437,6 +2437,8 @@ export const en = {
       loadMore: 'Show more comments',
       length: 'A comment has 1 to 2,000 characters.',
       label: 'Comment text',
+      report: 'Report',
+      reportLabel: 'Report the comment of {name}',
     },
     form: {
       newTitle: 'New post',
@@ -2493,6 +2495,10 @@ export const en = {
       submit: 'Submit report',
       // SRS v1.0 MSG50; the backend sends it as MSG34 (Q-66).
       already: 'You have already reported this post.',
+      commentTitle: 'Report comment',
+      commentDescription:
+        'Tell the moderators why this comment breaks the community rules.',
+      commentAlready: 'You have already reported this comment.',
     },
     otherInfluencers: 'Other Influencers',
     member: {
@@ -2703,6 +2709,47 @@ export const en = {
     restoreAuthorBanned:
       'The author is banned. Lift the ban before restoring this post.',
     restoreGone: 'This post is no longer hidden. The list has been refreshed.',
+    tabComments: 'Reported comments',
+    comments: {
+      caption: 'Comments with open reports',
+      colComment: 'Comment',
+      colPost: 'On post',
+      empty: 'No reported comments',
+      emptyHint: 'Reported comments appear here until a moderator decides.',
+      review: 'Review the comment of {name}',
+      caseTitle: 'Review reported comment',
+      caseHint:
+        'Opening this comment marked its reports as being reviewed. Decide once for all of them.',
+      onPost: 'On the post "{title}"',
+      reportedText: 'Text when reported',
+      DISMISS: 'Keep comment',
+      DISMISSHint: 'The reports are dismissed and the comment stays.',
+      WARN_USER: 'Warn author',
+      WARN_USERHint: 'The comment stays; the author is notified.',
+      HIDE_COMMENT: 'Hide comment',
+      HIDE_COMMENTHint: 'Hidden from every reader. It can be restored.',
+      REMOVE_COMMENT: 'Remove comment',
+      REMOVE_COMMENTHint: 'Deleted for everyone but administrators.',
+      BAN_USER: 'Ban author',
+      BAN_USERHint:
+        'The account is banned, its sessions end and the comment is hidden.',
+      confirmREMOVE_COMMENT: 'Remove this comment?',
+      confirmREMOVE_COMMENTBody:
+        'The comment is deleted for everyone but administrators and cannot be restored. Its reports are resolved and the author is notified.',
+      confirmBAN_USERBody:
+        'The account is banned and signed out everywhere, and this comment is hidden. Its reports are resolved and the author is notified.',
+      doneDISMISS: 'Reports dismissed; the comment stays.',
+      doneWARN_USER: 'Author warned; the comment stays.',
+      doneHIDE_COMMENT: 'Comment hidden.',
+      doneREMOVE_COMMENT: 'Comment removed.',
+      doneBAN_USER: 'Author banned and comment hidden.',
+      doneBanBefore: 'Comment hidden; the author was already banned.',
+      restore: 'Restore comment',
+      restoreHint: 'This comment is hidden. Restoring shows it again.',
+      restored: 'Comment shown again.',
+      restoreAuthorBanned:
+        'The author is banned. Lift the ban before restoring this comment.',
+    },
   },
   adminPairs: {
     title: 'Pairs',

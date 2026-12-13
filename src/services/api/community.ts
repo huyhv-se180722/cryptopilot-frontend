@@ -53,6 +53,7 @@ export function createPendingCommunityService(): CommunityService {
     editComment: async () => integrationPending(),
     removeComment: async () => integrationPending(),
     report: async () => integrationPending(),
+    reportComment: async () => integrationPending(),
     member: async () => integrationPending(),
     tokenMentions: async () => integrationPending(),
     memberComments: async () => integrationPending(),
@@ -321,6 +322,14 @@ export function createHttpCommunityService(http: HttpClient): CommunityService {
     report: async (postId, report) => {
       await http.request({
         path: 'posts/' + id(postId) + '/reports',
+        method: 'POST',
+        body: { reason: report.reason, description: report.description },
+        decode: noContent,
+      });
+    },
+    reportComment: async (commentId, report) => {
+      await http.request({
+        path: 'comments/' + id(commentId) + '/reports',
         method: 'POST',
         body: { reason: report.reason, description: report.description },
         decode: noContent,

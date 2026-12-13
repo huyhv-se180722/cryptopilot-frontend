@@ -62,6 +62,11 @@ import type {
   PostReport,
   OfficialCategory,
   AppNotification,
+  CommentModerationAction,
+  CommentModerationCase,
+  CommentModerationResult,
+  CommentQueuePage,
+  ModeratedComment,
   ModerationAction,
   ModerationCase,
   ModerationQueuePage,
@@ -588,6 +593,8 @@ export interface CommunityService {
   editComment(id: string, content: string): Promise<PostComment>;
   removeComment(id: string): Promise<void>;
   report(postId: string, report: PostReport): Promise<void>;
+  /** Reports a comment that is not the caller's (D-125). */
+  reportComment(commentId: string, report: PostReport): Promise<void>;
   member(id: string, signal?: AbortSignal): Promise<MemberProfile>;
   /** The coins a member's posts talk about, most posted first (D-99). */
   tokenMentions(
@@ -736,6 +743,21 @@ export interface ModerationService {
     signal?: AbortSignal,
   ): Promise<PostPage>;
   restore(id: string): Promise<PostDetail>;
+  /** The comments with open reports, reported longest ago first (D-125). */
+  commentQueue(
+    page: number,
+    pageSize: number,
+    signal?: AbortSignal,
+  ): Promise<CommentQueuePage>;
+  /** Opens a reported comment; its open reports become REVIEWING. */
+  openComment(commentId: string): Promise<CommentModerationCase>;
+  decideComment(
+    commentId: string,
+    action: CommentModerationAction,
+    note: string | null,
+  ): Promise<CommentModerationResult>;
+  /** Shows a hidden comment again. */
+  restoreComment(commentId: string): Promise<ModeratedComment>;
 }
 
 /**

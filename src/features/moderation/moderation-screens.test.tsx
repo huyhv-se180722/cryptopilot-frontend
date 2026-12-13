@@ -7,6 +7,9 @@ import type { ModerationService } from '../../services/api/contracts';
 import { ServiceError } from '../../services/api/errors';
 import { createPendingModerationService } from '../../services/api/moderation';
 import type {
+  CommentModerationCase,
+  CommentQueueItem,
+  ModeratedComment,
   ModerationCase,
   ModerationQueueItem,
   PostDetail,
@@ -281,5 +284,151 @@ describe('hidden posts tab (DEF-04)', () => {
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Restore post' })).toBeNull(),
     );
+  });
+});
+
+describe('reported comments tab (D-125, TC_MOD_016)', () => {
+  const comment: ModeratedComment = {
+    id: 'c1',
+    postId: 'p9',
+    postTitle: 'BTC weekly view',
+    author: { userId: 'u3', displayName: 'Rude member', avatarUrl: null },
+    content: 'You are all idiots.',
+    status: 'PUBLISHED',
+    createdAt: '2026-12-13T08:00:00Z',
+    updatedAt: '2026-12-13T08:00:00Z',
+  };
+  const row: CommentQueueItem = {
+    comment,
+    reportCount: 1,
+    reasons: ['ABUSE'],
+    firstReportedAt: '2026-12-13T09:00:00Z',
+    lastReportedAt: '2026-12-13T09:00:00Z',
+  };
+  const caseOf = (c: ModeratedComment): CommentModerationCase => ({
+    comment: c,
+    reports: [
+      {
+        id: 'cr1',
+        reporter: { userId: 'u2', displayName: 'Reporter', avatarUrl: null },
+        reason: 'ABUSE',
+        description: 'Insults',
+        reportedContent: 'You are all idiots.',
+        status: 'REVIEWING',
+        createdAt: '2026-12-13T09:00:00Z',
+      },
+    ],
+  });
+
+  /** A backend whose queue empties once the comment is decided. */
+  function withComment(over: Partial<ModerationService> = {}) {
+    let rows = [row];
+    const decided: string[] = [];
+    const moderation = service({
+      commentQueue: async () => ({
+        items: rows,
+        page: 1,
+        pageSize: 20,
+        total: rows.length,
+      }),
+      openComment: async () => caseOf(comment),
+      decideComment: async (id, action) => {
+        decided.push(id + ':' + action);
+        rows = [];
+        return {
+          commentId: id,
+          action,
+          commentStatus: 'HIDDEN',
+          resolvedReports: 1,
+          authorBanned: false,
+        };
+      },
+      ...over,
+    });
+    return { moderation, decided };
+  }
+
+  async function openTab(moderation: ModerationService) {
+    const user = userEvent.setup();
+    await renderRoutes(
+      [page('/admin/reports', <AdminReportsPage />)],
+      '/admin/reports',
+      signedIn,
+      { moderation },
+    );
+    await user.click(
+      await screen.findByRole('tab', { name: /Reported comments/ }),
+    );
+    return user;
+  }
+
+  it('says so when no comment is reported', async () => {
+    await openTab(
+      service({
+        commentQueue: async () => ({
+          items: [],
+          page: 1,
+          pageSize: 20,
+          total: 0,
+        }),
+      }),
+    );
+    expect(await screen.findByText('No reported comments')).toBeTruthy();
+  });
+
+  it('hides a reported comment, which leaves the queue', async () => {
+    const { moderation, decided } = withComment();
+    const user = await openTab(moderation);
+    expect(await screen.findByText('You are all idiots.')).toBeTruthy();
+    expect(screen.getByText('BTC weekly view')).toBeTruthy();
+    await user.click(
+      screen.getByRole('button', { name: 'Review the comment of Rude member' }),
+    );
+    expect(await screen.findByText('Insults')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /Hide comment/ }));
+    expect(await screen.findByText('Comment hidden.')).toBeTruthy();
+    expect(decided).toEqual(['c1:HIDE_COMMENT']);
+    expect(await screen.findByText('No reported comments')).toBeTruthy();
+  });
+
+  it('asks before removing a comment', async () => {
+    const { moderation, decided } = withComment();
+    const user = await openTab(moderation);
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Review the comment of Rude member',
+      }),
+    );
+    await user.click(
+      await screen.findByRole('button', { name: /Remove comment/ }),
+    );
+    expect(await screen.findByText('Remove this comment?')).toBeTruthy();
+    expect(decided).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Remove comment' }));
+    expect(await screen.findByText('Comment removed.')).toBeTruthy();
+    expect(decided).toEqual(['c1:REMOVE_COMMENT']);
+  });
+
+  it('refuses to restore a hidden comment of a banned author', async () => {
+    const { moderation } = withComment({
+      openComment: async () => caseOf({ ...comment, status: 'HIDDEN' }),
+      restoreComment: async () => {
+        throw refusal(409, 'AUTHOR_BANNED', 'MSG43');
+      },
+    });
+    const user = await openTab(moderation);
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Review the comment of Rude member',
+      }),
+    );
+    await user.click(
+      await screen.findByRole('button', { name: 'Restore comment' }),
+    );
+    expect(
+      await screen.findByText(
+        'The author is banned. Lift the ban before restoring this comment.',
+      ),
+    ).toBeTruthy();
   });
 });
