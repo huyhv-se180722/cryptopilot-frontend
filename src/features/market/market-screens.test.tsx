@@ -394,7 +394,7 @@ describe('SCR-01 Public Home', () => {
       'Risk-calculated trading plans',
       'Watchlist & alerts',
       'Simulated execution & journal',
-      'AI assistant',
+      'Crypto assistant',
     ]);
     expect(screen.queryByText(/signal/i)).toBeNull();
 
