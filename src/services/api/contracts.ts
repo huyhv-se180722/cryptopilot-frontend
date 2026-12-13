@@ -688,6 +688,16 @@ export interface AcademyAdminService {
   remove(id: string): Promise<void>;
   topics(signal?: AbortSignal): Promise<readonly AdminAcademyTopic[]>;
   removeTopic(id: string): Promise<void>;
+  /**
+   * Uploads a cover photo straight to the media storage with a form the
+   * backend signs, and gives the stored photo's address to send as
+   * `coverImageUrl`. Rejects with `CoverUploadError` for a file the storage
+   * would refuse or a failed upload.
+   */
+  uploadCover(
+    file: File,
+    onProgress?: (share: number) => void,
+  ): Promise<string>;
 }
 
 /**

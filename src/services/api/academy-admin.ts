@@ -110,6 +110,103 @@ export function decodeAdminAcademyTopics(
   });
 }
 
+/** The cover formats the backend signs for (`CloudinaryCoverStorage`). */
+export const COVER_FORMATS = ['jpg', 'jpeg', 'png', 'webp'] as const;
+/** The storage's limit for one image. */
+export const COVER_MAX_BYTES = 10 * 1024 * 1024;
+
+/** Why a cover photo was not uploaded. */
+export class CoverUploadError extends Error {
+  constructor(public readonly reason: 'format' | 'size' | 'storage') {
+    super('cover upload: ' + reason);
+    this.name = 'CoverUploadError';
+  }
+}
+
+interface CoverForm {
+  uploadUrl: string;
+  apiKey: string;
+  timestamp: number;
+  signature: string;
+  publicId: string;
+  allowedFormats: readonly string[];
+}
+
+export function decodeCoverForm(body: unknown): CoverForm {
+  const v = record(body);
+  const uploadUrl = text(v.uploadUrl, 'uploadUrl');
+  if (new URL(uploadUrl).protocol !== 'https:')
+    throw new Error('uploadUrl must be https');
+  return {
+    uploadUrl,
+    apiKey: text(v.apiKey, 'apiKey'),
+    timestamp: integer(v.timestamp, 'timestamp'),
+    signature: text(v.signature, 'signature'),
+    publicId: text(v.publicId, 'publicId'),
+    allowedFormats: list(v.allowedFormats, 'allowedFormats').map((f) =>
+      text(f, 'allowedFormat').toLowerCase(),
+    ),
+  };
+}
+
+function formatOf(file: Pick<File, 'name'>): string {
+  const dot = file.name.lastIndexOf('.');
+  return dot < 0 ? '' : file.name.slice(dot + 1).toLowerCase();
+}
+
+/** Refuses, before any request, a file the storage would refuse. */
+export function checkCover(file: Pick<File, 'name' | 'size'>): void {
+  if (!(COVER_FORMATS as readonly string[]).includes(formatOf(file)))
+    throw new CoverUploadError('format');
+  if (file.size === 0 || file.size > COVER_MAX_BYTES)
+    throw new CoverUploadError('size');
+}
+
+/**
+ * Posts the photo with the signed fields; the storage answers with the
+ * stored photo's https address (`secure_url`), which the backend checks
+ * belongs to its folder before it keeps it.
+ */
+function sendCover(
+  file: File,
+  form: CoverForm,
+  onProgress?: (share: number) => void,
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const body = new FormData();
+    body.append('file', file);
+    body.append('api_key', form.apiKey);
+    body.append('timestamp', String(form.timestamp));
+    body.append('signature', form.signature);
+    body.append('public_id', form.publicId);
+    body.append('allowed_formats', form.allowedFormats.join(','));
+    body.append('overwrite', 'false');
+    const request = new XMLHttpRequest();
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress?.(event.loaded / event.total);
+    };
+    request.onload = () => {
+      if (request.status >= 200 && request.status < 300) {
+        try {
+          const address = text(
+            record(JSON.parse(request.responseText)).secure_url,
+            'secure_url',
+          );
+          onProgress?.(1);
+          resolve(address);
+          return;
+        } catch {
+          // An answer without the address is the storage's failure.
+        }
+      }
+      reject(new CoverUploadError('storage'));
+    };
+    request.onerror = () => reject(new CoverUploadError('storage'));
+    request.open('POST', form.uploadUrl);
+    request.send(body);
+  });
+}
+
 /** Used while no API base URL is configured. */
 export function createPendingAcademyAdminService(): AcademyAdminService {
   return {
@@ -122,6 +219,7 @@ export function createPendingAcademyAdminService(): AcademyAdminService {
     remove: async () => integrationPending(),
     topics: async () => integrationPending(),
     removeTopic: async () => integrationPending(),
+    uploadCover: async () => integrationPending(),
   };
 }
 
@@ -201,5 +299,16 @@ export function createHttpAcademyAdminService(
         method: 'DELETE',
         decode: noContent,
       }),
+    uploadCover: async (file, onProgress) => {
+      checkCover(file);
+      const form = await http.request({
+        path: 'admin/academy/covers/upload-signature',
+        method: 'POST',
+        decode: decodeCoverForm,
+      });
+      if (!form.allowedFormats.includes(formatOf(file)))
+        throw new CoverUploadError('format');
+      return sendCover(file, form, onProgress);
+    },
   };
 }

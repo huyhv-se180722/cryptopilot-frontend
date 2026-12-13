@@ -27,6 +27,7 @@ import {
   academyAdminProblem,
 } from '../../features/academy-admin/academy-admin-errors';
 import { lessonTone } from '../../features/academy-admin/academy-admin-format';
+import { CoverField } from '../../features/academy-admin/components/CoverField';
 import {
   useAdminLesson,
   useAdminTopics,
@@ -52,7 +53,6 @@ const LEVELS: readonly AcademyLevel[] = [
 /** The backend's own patterns (`ArticleRequest`). */
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const APP_LINK = /^\/([^/].*)?$/;
-const HTTPS_URL = /^https:\/\/\S+$/;
 
 interface Form {
   topic: string;
@@ -148,8 +148,6 @@ function validate(t: Copy['academyAdmin'], form: Form): Errors {
   range('pathOrder', 1, 1_000_000, true);
   if (form.appLink.trim() && !APP_LINK.test(form.appLink.trim()))
     errors.appLink = t.appLinkHint;
-  if (form.coverImageUrl.trim() && !HTTPS_URL.test(form.coverImageUrl.trim()))
-    errors.coverImageUrl = t.coverImageUrlHint;
   return errors;
 }
 
@@ -240,6 +238,7 @@ function Editor({
   const [errors, setErrors] = useState<Errors>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const summaryId = useId();
   const top = useRef<HTMLDivElement>(null);
   // A refusal is shown above the form: bring it into view.
@@ -294,7 +293,9 @@ function Editor({
         next[f] =
           f === 'slug'
             ? t.slugInvalid
-            : formatCopy(t.required, { field: labelOf(t, f).toLowerCase() });
+            : f === 'coverImageUrl'
+              ? t.coverFailed
+              : formatCopy(t.required, { field: labelOf(t, f).toLowerCase() });
       setErrors(next);
       return;
     }
@@ -452,26 +453,23 @@ function Editor({
             hint={t.appLinkHint}
             onChange={(e) => set('appLink')(e.target.value)}
           />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Input
-              label={t.coverImageUrl}
-              value={form.coverImageUrl}
-              error={errors.coverImageUrl}
-              hint={t.coverImageUrlHint}
-              onChange={(e) => set('coverImageUrl')(e.target.value)}
-            />
-            <Input
-              label={t.coverCredit}
-              value={form.coverCredit}
-              maxLength={200}
-              onChange={(e) => set('coverCredit')(e.target.value)}
-            />
-          </div>
+          <CoverField
+            value={form.coverImageUrl}
+            error={errors.coverImageUrl}
+            onChange={set('coverImageUrl')}
+            onBusy={setUploading}
+          />
+          <Input
+            label={t.coverCredit}
+            value={form.coverCredit}
+            maxLength={200}
+            onChange={(e) => set('coverCredit')(e.target.value)}
+          />
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => navigate(LIST)}>
               {t.cancel}
             </Button>
-            <Button type="submit" disabled={save.pending}>
+            <Button type="submit" disabled={save.pending || uploading}>
               {lesson ? t.save : t.saveDraft}
             </Button>
           </div>

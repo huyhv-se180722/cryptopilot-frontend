@@ -1,5 +1,6 @@
 import type { Copy } from '../../i18n/locales/en';
 import { errorText } from '../../i18n/messages';
+import { CoverUploadError } from '../../services/api/academy-admin';
 import { problemOf } from '../../services/api/errors';
 
 /**
@@ -9,7 +10,15 @@ import { problemOf } from '../../services/api/errors';
  */
 export function academyAdminErrorText(copy: Copy, error: unknown): string {
   const t = copy.academyAdmin;
+  if (error instanceof CoverUploadError)
+    return error.reason === 'format'
+      ? t.coverFormat
+      : error.reason === 'size'
+        ? t.coverSize
+        : t.coverFailed;
   switch (problemOf(error)?.code) {
+    case 'MEDIA_STORAGE_UNAVAILABLE':
+      return t.coverUnavailable;
     case 'ACADEMY_SLUG_TAKEN':
       return t.slugTaken;
     case 'ACADEMY_PATH_ORDER_TAKEN':
