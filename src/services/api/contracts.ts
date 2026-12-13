@@ -1,4 +1,9 @@
 import type {
+  AcademyArticleDraft,
+  AcademyArticleStatus,
+  AdminAcademyArticle,
+  AdminAcademyArticlePage,
+  AdminAcademyTopic,
   AcademyArticle,
   AcademyArticlePage,
   AcademyArticleQuery,
@@ -653,6 +658,36 @@ export interface NewsService {
   feed(query: NewsQuery, signal?: AbortSignal): Promise<NewsPage>;
   /** One article for its page in the app (D-125); a hidden one is not found. */
   article(id: string, signal?: AbortSignal): Promise<NewsArticleDetail>;
+}
+
+/**
+ * The Academy console (T-114), Admin only: lessons in every status, the
+ * lesson form (a new lesson is a draft; an edit names the version it was
+ * made on), publish, hide, delete of a lesson that is not published, and
+ * the topics with their number of lessons.
+ */
+export interface AcademyAdminService {
+  articles(
+    query: {
+      status?: AcademyArticleStatus;
+      topic?: string;
+      page: number;
+      pageSize: number;
+    },
+    signal?: AbortSignal,
+  ): Promise<AdminAcademyArticlePage>;
+  article(id: string, signal?: AbortSignal): Promise<AdminAcademyArticle>;
+  create(draft: AcademyArticleDraft): Promise<AdminAcademyArticle>;
+  update(
+    id: string,
+    draft: AcademyArticleDraft,
+    version: number,
+  ): Promise<AdminAcademyArticle>;
+  publish(id: string): Promise<AdminAcademyArticle>;
+  hide(id: string): Promise<AdminAcademyArticle>;
+  remove(id: string): Promise<void>;
+  topics(signal?: AbortSignal): Promise<readonly AdminAcademyTopic[]>;
+  removeTopic(id: string): Promise<void>;
 }
 
 /**
