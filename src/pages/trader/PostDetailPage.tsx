@@ -14,6 +14,7 @@ import {
   RulesCard,
 } from '../../features/community/components/CommunitySidebar';
 import { PostGallery } from '../../features/community/components/PostMediaView';
+import { SharedPlanCard } from '../../features/community/components/SharedPlanCard';
 import { CoinPricesProvider } from '../../features/community/components/CoinPricesProvider';
 import { CommunityNav } from '../../features/community/components/CommunityNav';
 import { InfluencerList } from '../../features/community/components/CommunityAside';
@@ -138,6 +139,11 @@ export function PostDetailPage() {
                 text={data.content}
                 className="mt-3 text-base leading-relaxed break-words whitespace-pre-line text-fg-2"
               />
+              {data.plan && (
+                <div className="mt-4">
+                  <SharedPlanCard plan={data.plan} linkToPlan={data.mine} />
+                </div>
+              )}
               <PostGallery media={data.media} title={data.title} />
               {(data.coins.length > 0 || data.market) && (
                 <div className="mt-4">
