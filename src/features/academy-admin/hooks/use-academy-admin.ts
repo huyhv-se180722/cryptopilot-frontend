@@ -123,3 +123,15 @@ export function useRemoveTopic() {
     ),
   );
 }
+
+/** Uploads a cover photo and gives its address; nothing is saved yet. */
+export function useUploadCover() {
+  const { academyAdmin } = useServices();
+  return useMutation(
+    useCallback(
+      (file: File, onProgress?: (share: number) => void) =>
+        academyAdmin.uploadCover(file, onProgress),
+      [academyAdmin],
+    ),
+  );
+}

@@ -4,7 +4,11 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AdminAcademyEditorPage } from '../../pages/admin/AdminAcademyEditorPage';
 import { AdminAcademyPage } from '../../pages/admin/AdminAcademyPage';
-import { createPendingAcademyAdminService } from '../../services/api/academy-admin';
+import {
+  CoverUploadError,
+  checkCover,
+  createPendingAcademyAdminService,
+} from '../../services/api/academy-admin';
 import type { AcademyAdminService } from '../../services/api/contracts';
 import { ServiceError } from '../../services/api/errors';
 import type {
@@ -276,5 +280,71 @@ describe('Academy console (T-114)', () => {
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Reload lesson' })).toBeTruthy();
     expect(versions).toEqual([3]);
+  });
+
+  it('uploads a cover, previews it and sends its address with the lesson', async () => {
+    const user = userEvent.setup();
+    const address =
+      'https://res.cloudinary.com/demo/image/upload/v1/cryptopilot/academy/x.png';
+    const sent: AcademyArticleDraft[] = [];
+    await openEditor(
+      service({
+        uploadCover: async () => address,
+        update: async (_id, d) => {
+          sent.push(d);
+          return lesson;
+        },
+      }),
+      '/admin/academy/a2',
+    );
+    await user.upload(
+      await screen.findByLabelText('Cover image'),
+      new File(['png'], 'cover.png', { type: 'image/png' }),
+    );
+    expect(
+      (await screen.findByAltText('Cover preview')).getAttribute('src'),
+    ).toBe(address);
+    expect(screen.getByRole('button', { name: 'Replace image' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('list')).toBeTruthy();
+    expect(sent[0]?.coverImageUrl).toBe(address);
+  });
+
+  it('shows why a cover was not uploaded', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    await openEditor(
+      service({
+        uploadCover: async () => {
+          throw new CoverUploadError('format');
+        },
+      }),
+      '/admin/academy/a2',
+    );
+    await user.upload(
+      await screen.findByLabelText('Cover image'),
+      new File(['gif'], 'cover.gif', { type: 'image/gif' }),
+    );
+    expect(
+      await screen.findByText('Choose a JPG, PNG or WEBP image.'),
+    ).toBeTruthy();
+    expect(screen.queryByAltText('Cover preview')).toBeNull();
+  });
+});
+
+describe('cover check', () => {
+  it('refuses another format, an empty file and one over 10 MB', () => {
+    const reason = (name: string, size: number) => {
+      try {
+        checkCover({ name, size });
+        return 'ok';
+      } catch (e) {
+        return (e as CoverUploadError).reason;
+      }
+    };
+    expect(reason('a.PNG', 10)).toBe('ok');
+    expect(reason('a.webp', 10)).toBe('ok');
+    expect(reason('a.gif', 10)).toBe('format');
+    expect(reason('a.png', 0)).toBe('size');
+    expect(reason('a.jpg', 10 * 1024 * 1024 + 1)).toBe('size');
   });
 });
