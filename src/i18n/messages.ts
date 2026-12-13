@@ -112,9 +112,16 @@ export function errorText(copy: Copy, error: unknown): string {
         problem.messageArgs,
         problem.messageCode === 'MSG63'
           ? pausedValues(copy, problem)
-          : problem.traceId
-            ? { code: problem.traceId }
-            : {},
+          : problem.messageCode === 'MSG46' && problem.messageArgs[0]
+            ? // TC_VER_007: the wait comes as bare seconds ("43"); say the unit.
+              {
+                time: formatCopy(copy.errors.waitSeconds, {
+                  seconds: problem.messageArgs[0],
+                }),
+              }
+            : problem.traceId
+              ? { code: problem.traceId }
+              : {},
       );
       // A field message (MSG01, MSG15…) shown away from the form that
       // would name its field has nothing to fill {field} with: never show
