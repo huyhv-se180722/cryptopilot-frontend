@@ -833,6 +833,7 @@ export function createDevelopmentCommunity(
         followedByMe: who !== null && follows.has(relation(who.key, key)),
         blockedByMe: who !== null && blocks.has(relation(who.key, key)),
         me: key === ME && me !== null,
+        administrator: key === DEV_ADMIN_AUTHOR.userId,
         bio: null,
         websiteUrl: null,
         bannerUrl: null,
