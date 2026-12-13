@@ -121,6 +121,7 @@ export const vi: PartialCopy = {
     timeout: 'Máy chủ phản hồi quá lâu. Vui lòng thử lại.',
     rateLimited:
       'Bạn gửi quá nhiều yêu cầu. Vui lòng chờ {seconds} giây rồi thử lại.',
+    waitSeconds: '{seconds} giây',
     unknownReference: '—',
     invalidRequest:
       'Máy chủ không chấp nhận yêu cầu này: có giá trị bị thiếu hoặc không hợp lệ.',
