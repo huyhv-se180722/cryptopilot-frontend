@@ -1,15 +1,25 @@
 import type {
   EquityPoint,
+  InsightGroup,
+  InsightLeak,
+  InsightLeaks,
+  InsightLesson,
+  InsightDiscipline,
   PerformanceAdvanced,
+  PerformanceBreach,
   PerformanceBreakdownRow,
+  PerformanceInsights,
+  PerformanceLessonCode,
   PerformanceSummary,
 } from '../../types/domain';
 import {
   decimal,
+  flag,
   integer,
   list,
   nullableDecimal,
   nullableText,
+  oneOf,
   record,
   text,
 } from './decode';
@@ -110,4 +120,118 @@ export function decodeEquityCurve(body: unknown): readonly EquityPoint[] {
       cumulativeNetPnl: decimal(value.cumulativeNetPnl, 'cumulativeNetPnl'),
     };
   });
+}
+
+const BREACHES: readonly PerformanceBreach[] = [
+  'NO_STOP_LOSS',
+  'STOP_WIDENED',
+  'LATE_ENTRY',
+  'MANUAL_CLOSE',
+];
+const LESSONS: readonly PerformanceLessonCode[] = [
+  ...BREACHES,
+  'LOSS_BEYOND_STOP',
+];
+
+function insightLeak(body: unknown, name: string): InsightLeak {
+  const value = record(body, name);
+  return {
+    trades: integer(value.trades, name + '.trades'),
+    amount: decimal(value.amount, name + '.amount'),
+    r: decimal(value.r, name + '.r'),
+  };
+}
+
+function insightLeaks(body: unknown): InsightLeaks | null {
+  if (body === null || body === undefined) return null;
+  const value = record(body, 'leaks');
+  return {
+    netPnl: decimal(value.netPnl, 'leaks.netPnl'),
+    lateEntry: insightLeak(value.lateEntry, 'lateEntry'),
+    lossBeyondStop: insightLeak(value.lossBeyondStop, 'lossBeyondStop'),
+    givebackBeforeManualClose: insightLeak(
+      value.givebackBeforeManualClose,
+      'givebackBeforeManualClose',
+    ),
+    fees: decimal(value.fees, 'leaks.fees'),
+    funding: decimal(value.funding, 'leaks.funding'),
+  };
+}
+
+function insightGroup(body: unknown, name: string): InsightGroup {
+  const value = record(body, name);
+  return {
+    trades: integer(value.trades, name + '.trades'),
+    wins: integer(value.wins, name + '.wins'),
+    losses: integer(value.losses, name + '.losses'),
+    winRate: nullableDecimal(value.winRate, name + '.winRate'),
+    netPnl: decimal(value.netPnl, name + '.netPnl'),
+    tradesWithR: integer(value.tradesWithR, name + '.tradesWithR'),
+    expectancyR: nullableDecimal(value.expectancyR, name + '.expectancyR'),
+  };
+}
+
+function insightDiscipline(body: unknown): InsightDiscipline | null {
+  if (body === null || body === undefined) return null;
+  const value = record(body, 'discipline');
+  return {
+    asPlanned: insightGroup(value.asPlanned, 'asPlanned'),
+    offPlan: insightGroup(value.offPlan, 'offPlan'),
+    breaches: list(value.breaches, 'breaches').map((item, index) => {
+      const breach = record(item, 'breaches[' + index + ']');
+      return {
+        breach: oneOf(BREACHES, breach.breach, 'breach'),
+        figures: insightGroup(breach.figures, 'figures'),
+      };
+    }),
+  };
+}
+
+function insightLesson(item: unknown, index: number): InsightLesson {
+  const value = record(item, 'lessons[' + index + ']');
+  return {
+    code: oneOf(LESSONS, value.code, 'code'),
+    trades: integer(value.trades, 'trades'),
+    expectancyR: nullableDecimal(value.expectancyR, 'expectancyR'),
+    baseline:
+      value.baseline === null || value.baseline === undefined
+        ? null
+        : oneOf(
+            ['AS_PLANNED', 'BREAKEVEN'] as const,
+            value.baseline,
+            'baseline',
+          ),
+    baselineR: nullableDecimal(value.baselineR, 'baselineR'),
+    impactR: nullableDecimal(value.impactR, 'impactR'),
+    impactAmount: decimal(value.impactAmount, 'impactAmount'),
+  };
+}
+
+/** `GET /journal/performance/insights` (D-169). */
+export function decodePerformanceInsights(body: unknown): PerformanceInsights {
+  const value = record(body);
+  const verdict = record(value.verdict, 'verdict');
+  return {
+    from: nullableText(value.from, 'from'),
+    to: nullableText(value.to, 'to'),
+    verdict: {
+      trades: integer(verdict.trades, 'verdict.trades'),
+      tradesWithR: integer(verdict.tradesWithR, 'verdict.tradesWithR'),
+      minTrades: integer(verdict.minTrades, 'verdict.minTrades'),
+      enoughTrades: flag(verdict.enoughTrades, 'verdict.enoughTrades'),
+      winRate: nullableDecimal(verdict.winRate, 'verdict.winRate'),
+      averageWinR: nullableDecimal(verdict.averageWinR, 'verdict.averageWinR'),
+      averageLossR: nullableDecimal(
+        verdict.averageLossR,
+        'verdict.averageLossR',
+      ),
+      expectancyR: nullableDecimal(verdict.expectancyR, 'verdict.expectancyR'),
+      totalNetPnl: nullableDecimal(verdict.totalNetPnl, 'verdict.totalNetPnl'),
+    },
+    leaks: insightLeaks(value.leaks),
+    discipline: insightDiscipline(value.discipline),
+    lessons: list(value.lessons, 'lessons').map(insightLesson),
+    lessonMinTrades: integer(value.lessonMinTrades, 'lessonMinTrades'),
+    lessonsHidden: integer(value.lessonsHidden, 'lessonsHidden'),
+  };
 }

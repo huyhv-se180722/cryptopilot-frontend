@@ -5,6 +5,7 @@ import { createHttpPerformanceService } from './performance';
 import {
   decodeEquityCurve,
   decodePerformanceBreakdown,
+  decodePerformanceInsights,
   decodePerformanceSummary,
 } from './performance-dto';
 
@@ -199,6 +200,105 @@ describe('performance requests', () => {
     });
     expect(request.mock.calls[0]?.[0]).toMatchObject({
       path: 'journal?page=1&pageSize=10&source=DEMO_ORDER&from=2026-11-01&to=2026-12-01&result=BREAKEVEN&strategyId=s-1',
+    });
+  });
+});
+
+/** The body `GET /journal/performance/insights` answers PRO (D-169). */
+const GROUP = {
+  trades: 1,
+  wins: 0,
+  losses: 1,
+  winRate: '0.00000000',
+  netPnl: '-10.00000000',
+  tradesWithR: 1,
+  expectancyR: '-2.00000000',
+};
+const INSIGHTS = {
+  from: '2026-10-01',
+  to: '2026-11-07',
+  verdict: {
+    trades: 6,
+    tradesWithR: 5,
+    minTrades: 20,
+    enoughTrades: false,
+    winRate: '0.33333333',
+    averageWinR: '1.20000000',
+    averageLossR: '-1.40000000',
+    expectancyR: '-0.36000000',
+    totalNetPnl: '-17.00000000',
+  },
+  leaks: {
+    netPnl: '-17.00000000',
+    lateEntry: { trades: 1, amount: '1.00000000', r: '0.20000000' },
+    lossBeyondStop: { trades: 1, amount: '5.00000000', r: '1.00000000' },
+    givebackBeforeManualClose: {
+      trades: 1,
+      amount: '7.00000000',
+      r: '1.40000000',
+    },
+    fees: '1.00000000',
+    funding: '0.00000000',
+  },
+  discipline: {
+    asPlanned: GROUP,
+    offPlan: GROUP,
+    breaches: [{ breach: 'STOP_WIDENED', figures: GROUP }],
+  },
+  lessons: [
+    {
+      code: 'NO_STOP_LOSS',
+      trades: 5,
+      expectancyR: null,
+      baseline: null,
+      baselineR: null,
+      impactR: null,
+      impactAmount: '40.00000000',
+    },
+  ],
+  lessonMinTrades: 5,
+  lessonsHidden: 0,
+};
+
+describe('performance insights (D-169)', () => {
+  it('reads every block and keeps decimals as strings', () => {
+    const insights = decodePerformanceInsights(INSIGHTS);
+    expect(insights.verdict.expectancyR).toBe('-0.36000000');
+    expect(insights.leaks?.givebackBeforeManualClose.amount).toBe('7.00000000');
+    expect(insights.discipline?.breaches[0]?.breach).toBe('STOP_WIDENED');
+    expect(insights.lessons[0]?.baseline).toBeNull();
+  });
+
+  it('reads FREE with no leaks and no discipline', () => {
+    const insights = decodePerformanceInsights({
+      ...INSIGHTS,
+      leaks: null,
+      discipline: null,
+      lessonsHidden: 2,
+    });
+    expect(insights.leaks).toBeNull();
+    expect(insights.discipline).toBeNull();
+    expect(insights.lessonsHidden).toBe(2);
+  });
+
+  it('refuses a lesson code it does not know', () => {
+    expect(() =>
+      decodePerformanceInsights({
+        ...INSIGHTS,
+        lessons: [{ ...INSIGHTS.lessons[0], code: 'BUY_MORE' }],
+      }),
+    ).toThrow(/code/);
+  });
+
+  it('asks the insights with the dashboard filters', async () => {
+    const { http, request } = client(INSIGHTS);
+    await createHttpPerformanceService(http).insights({
+      source: 'ALL',
+      from: '2026-10-01',
+      market: 'futures',
+    });
+    expect(request.mock.calls[0]?.[0]).toMatchObject({
+      path: 'journal/performance/insights?source=ALL&from=2026-10-01&market=FUTURES',
     });
   });
 });
