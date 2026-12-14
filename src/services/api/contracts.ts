@@ -1,4 +1,9 @@
 import type {
+  AcademyArticleDraft,
+  AcademyArticleStatus,
+  AdminAcademyArticle,
+  AdminAcademyArticlePage,
+  AdminAcademyTopic,
   AcademyArticle,
   AcademyArticlePage,
   AcademyArticleQuery,
@@ -62,6 +67,11 @@ import type {
   PostReport,
   OfficialCategory,
   AppNotification,
+  CommentModerationAction,
+  CommentModerationCase,
+  CommentModerationResult,
+  CommentQueuePage,
+  ModeratedComment,
   ModerationAction,
   ModerationCase,
   ModerationQueuePage,
@@ -588,6 +598,8 @@ export interface CommunityService {
   editComment(id: string, content: string): Promise<PostComment>;
   removeComment(id: string): Promise<void>;
   report(postId: string, report: PostReport): Promise<void>;
+  /** Reports a comment that is not the caller's (D-125). */
+  reportComment(commentId: string, report: PostReport): Promise<void>;
   member(id: string, signal?: AbortSignal): Promise<MemberProfile>;
   /** The coins a member's posts talk about, most posted first (D-99). */
   tokenMentions(
@@ -653,6 +665,46 @@ export interface NewsService {
   feed(query: NewsQuery, signal?: AbortSignal): Promise<NewsPage>;
   /** One article for its page in the app (D-125); a hidden one is not found. */
   article(id: string, signal?: AbortSignal): Promise<NewsArticleDetail>;
+}
+
+/**
+ * The Academy console (T-114), Admin only: lessons in every status, the
+ * lesson form (a new lesson is a draft; an edit names the version it was
+ * made on), publish, hide, delete of a lesson that is not published, and
+ * the topics with their number of lessons.
+ */
+export interface AcademyAdminService {
+  articles(
+    query: {
+      status?: AcademyArticleStatus;
+      topic?: string;
+      page: number;
+      pageSize: number;
+    },
+    signal?: AbortSignal,
+  ): Promise<AdminAcademyArticlePage>;
+  article(id: string, signal?: AbortSignal): Promise<AdminAcademyArticle>;
+  create(draft: AcademyArticleDraft): Promise<AdminAcademyArticle>;
+  update(
+    id: string,
+    draft: AcademyArticleDraft,
+    version: number,
+  ): Promise<AdminAcademyArticle>;
+  publish(id: string): Promise<AdminAcademyArticle>;
+  hide(id: string): Promise<AdminAcademyArticle>;
+  remove(id: string): Promise<void>;
+  topics(signal?: AbortSignal): Promise<readonly AdminAcademyTopic[]>;
+  removeTopic(id: string): Promise<void>;
+  /**
+   * Uploads a cover photo straight to the media storage with a form the
+   * backend signs, and gives the stored photo's address to send as
+   * `coverImageUrl`. Rejects with `CoverUploadError` for a file the storage
+   * would refuse or a failed upload.
+   */
+  uploadCover(
+    file: File,
+    onProgress?: (share: number) => void,
+  ): Promise<string>;
 }
 
 /**
@@ -736,6 +788,21 @@ export interface ModerationService {
     signal?: AbortSignal,
   ): Promise<PostPage>;
   restore(id: string): Promise<PostDetail>;
+  /** The comments with open reports, reported longest ago first (D-125). */
+  commentQueue(
+    page: number,
+    pageSize: number,
+    signal?: AbortSignal,
+  ): Promise<CommentQueuePage>;
+  /** Opens a reported comment; its open reports become REVIEWING. */
+  openComment(commentId: string): Promise<CommentModerationCase>;
+  decideComment(
+    commentId: string,
+    action: CommentModerationAction,
+    note: string | null,
+  ): Promise<CommentModerationResult>;
+  /** Shows a hidden comment again. */
+  restoreComment(commentId: string): Promise<ModeratedComment>;
 }
 
 /**

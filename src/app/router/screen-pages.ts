@@ -256,6 +256,18 @@ export const screenPages: Readonly<Record<string, PageModule>> = {
     Component: (await import('../../pages/admin/AdminNewsArticlesPage'))
       .AdminNewsArticlesPage,
   }),
+  '/admin/academy': async () => ({
+    Component: (await import('../../pages/admin/AdminAcademyPage'))
+      .AdminAcademyPage,
+  }),
+  '/admin/academy/new': async () => ({
+    Component: (await import('../../pages/admin/AdminAcademyEditorPage'))
+      .AdminAcademyEditorPage,
+  }),
+  '/admin/academy/:articleId': async () => ({
+    Component: (await import('../../pages/admin/AdminAcademyEditorPage'))
+      .AdminAcademyEditorPage,
+  }),
   '/admin/account': async () => ({
     Component: (await import('../../pages/admin/AdminAccountPage'))
       .AdminAccountPage,

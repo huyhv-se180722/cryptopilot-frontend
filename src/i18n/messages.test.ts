@@ -139,6 +139,23 @@ describe('errorText', () => {
       ),
     ).toBe('Too many requests. Please wait 30 seconds and try again.');
   });
+  it('says the unit of the MSG46 resend wait (TC_VER_007)', () => {
+    expect(
+      errorText(
+        copy,
+        httpError(
+          {
+            code: 'VERIFICATION_RESEND_LIMITED',
+            messageCode: 'MSG46',
+            messageArgs: ['43'],
+          },
+          429,
+        ),
+      ),
+    ).toBe(
+      'Please wait 43 seconds before requesting another verification email.',
+    );
+  });
   it('shows MSG61 with the pending order code', () => {
     expect(
       errorText(

@@ -179,6 +179,14 @@ export const adminRoutes = [
     screen: 'D-124',
     titleKey: 'adminNewsArticles',
   },
+  // The Academy console (T-114): no SRS screen of its own.
+  { path: '/admin/academy', screen: 'T-114', titleKey: 'adminAcademy' },
+  { path: '/admin/academy/new', screen: 'T-114', titleKey: 'adminAcademyNew' },
+  {
+    path: '/admin/academy/:articleId',
+    screen: 'T-114',
+    titleKey: 'adminAcademyEdit',
+  },
   { path: '/admin/ai-config', screen: 'SCR-42', titleKey: 'adminAiConfig' },
   { path: '/admin/settings', screen: 'SCR-43', titleKey: 'adminSettings' },
   // The markets' data health and maintenance switch: no SRS screen (D-159).

@@ -40,6 +40,7 @@ const LAN: MemberProfile = {
   followedByMe: false,
   blockedByMe: false,
   me: false,
+  administrator: false,
   bio: 'Swing trader, BTC and ETH',
   websiteUrl: 'https://x.com/lan_pham',
   bannerUrl: null,
@@ -141,6 +142,31 @@ describe('member page (D-99)', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Reactions' }));
     expect(await screen.findByText('No reactions yet.')).toBeTruthy();
+  });
+
+  it('offers neither Follow nor Block on an administrator’s page (TC_MEM_010)', async () => {
+    const user = userEvent.setup();
+    await renderRoutes(
+      [page('/community/members/:memberId', <MemberPage />)],
+      '/community/members/lan',
+      signedIn,
+      {
+        community: community({
+          member: async () => ({
+            ...LAN,
+            displayName: 'CryptoPilot Admin',
+            administrator: true,
+          }),
+        }),
+      },
+    );
+    expect(
+      await screen.findByRole('heading', { name: /CryptoPilot Admin/ }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Follow / })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    expect(screen.queryByRole('menuitem', { name: /Block/ })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: /link/i })).toBeTruthy();
   });
 
   it('shows "--" for the scores of a member who has not posted', async () => {
