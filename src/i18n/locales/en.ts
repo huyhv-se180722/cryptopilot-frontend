@@ -85,6 +85,8 @@ export const en = {
     MSG64: 'This account status change is not allowed.',
     MSG65:
       'Your {plan} plan was granted without a payment, so it has no paid period to count demo wallet resets in.',
+    MSG67:
+      'CryptoPilot does not support this pair yet: its symbol or coin uses characters other than Latin letters and digits.',
     MSG58:
       'This pair is already in use on your demo account: close its open position or orders, or end the other plan on it, then activate again.',
     MSG56:
