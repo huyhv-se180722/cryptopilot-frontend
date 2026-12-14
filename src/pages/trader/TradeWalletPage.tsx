@@ -19,10 +19,7 @@ import {
   TransferHistory,
 } from '../../features/paper-trading/components/WalletHistory';
 import { PaperQueryState } from '../../features/paper-trading/components/paper-tables';
-import {
-  usePaperPush,
-  usePaperWallet,
-} from '../../features/paper-trading/hooks/use-paper-orders';
+import { usePaperWallet } from '../../features/paper-trading/hooks/use-paper-orders';
 import { groupThousands, toFixedDecimal } from '../../utils/decimal-format';
 import { add } from '../../utils/decimal-math';
 
@@ -35,7 +32,6 @@ import { add } from '../../utils/decimal-math';
  * opening funds. Virtual funds only.
  */
 export function TradeWalletPage() {
-  usePaperPush();
   const copy = useCopy();
   const p = copy.paper;
   const [tab, setTab] = useState('spot');

@@ -11,7 +11,9 @@ import type {
 } from '../../../services/api/contracts';
 import type { Services } from '../../../services/api/services';
 import type { PaperAccountEvent } from '../../../types/domain';
+import { usePaperAccount } from './use-paper-account';
 import {
+  PAPER_FRESH_MS,
   PAPER_REFRESH_MS,
   PUSH_SETTLE_MS,
   useOpenOrders,
@@ -60,6 +62,12 @@ function setup(initial: FeedStatus) {
   };
 }
 
+/** The shell following the pushes, with a trading screen open in it. */
+function useTradingScreen() {
+  usePaperPush();
+  usePaperAccount();
+}
+
 const keys = (spy: ReturnType<typeof setup>['invalidate']) =>
   spy.mock.calls.map(([filters]) => JSON.stringify(filters?.queryKey));
 
@@ -69,7 +77,7 @@ describe('account pushes on the demo screens (TR-08)', () => {
 
   it('reads again what pushes changed, close pushes in one go', async () => {
     const run = setup('open');
-    renderHook(() => usePaperPush(), { wrapper: run.wrapper });
+    renderHook(() => useTradingScreen(), { wrapper: run.wrapper });
     await waitFor(() => expect(run.pushed()).toBe(true));
     const order = { orderId: 'o-1' } as never;
     run.push({ kind: 'order', order });
@@ -85,6 +93,7 @@ describe('account pushes on the demo screens (TR-08)', () => {
         '["paper","data","ledger"]',
         '["paper","data","wallet"]',
         '["paper","data","pnl"]',
+        '["paper","data","pnl-analysis"]',
         '["paper","data","equity"]',
       ].sort(),
     );
@@ -92,12 +101,46 @@ describe('account pushes on the demo screens (TR-08)', () => {
 
   it('reads everything again once the connection opens after a gap', async () => {
     const run = setup('connecting');
-    renderHook(() => usePaperPush(), { wrapper: run.wrapper });
+    renderHook(() => useTradingScreen(), { wrapper: run.wrapper });
     await waitFor(() => expect(run.pushed()).toBe(true));
     run.setStatus('open');
     expect(keys(run.invalidate)).toEqual(['["paper","data"]']);
     run.setStatus('open');
     expect(run.invalidate).toHaveBeenCalledTimes(1);
+  });
+
+  it('never opens the account from a screen outside trading', async () => {
+    const run = setup('open');
+    renderHook(() => usePaperPush(), { wrapper: run.wrapper });
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(run.pushed()).toBe(false);
+  });
+
+  it('asks nothing when the Trader leaves and comes back, until a push', async () => {
+    const run = setup('open');
+    renderHook(() => useTradingScreen(), { wrapper: run.wrapper });
+    await waitFor(() => expect(run.pushed()).toBe(true));
+    const visit = async () => {
+      const screen = renderHook(() => useOpenOrders(null), {
+        wrapper: run.wrapper,
+      });
+      await waitFor(() => expect(screen.result.current.isSuccess).toBe(true));
+      await act(() => vi.advanceTimersByTimeAsync(20));
+      screen.unmount();
+    };
+    for (let i = 0; i < 20; i++) await visit();
+    expect(run.openOrders).toHaveBeenCalledTimes(1);
+
+    // A change while the screen is away is there when it comes back.
+    run.push({ kind: 'order', order: { orderId: 'o-1' } as never });
+    await act(() => vi.advanceTimersByTimeAsync(PUSH_SETTLE_MS));
+    expect(run.openOrders).toHaveBeenCalledTimes(1);
+    await visit();
+    expect(run.openOrders).toHaveBeenCalledTimes(2);
+
+    await act(() => vi.advanceTimersByTimeAsync(PAPER_FRESH_MS));
+    await visit();
+    expect(run.openOrders).toHaveBeenCalledTimes(3);
   });
 
   it('reads on a rhythm only while the pushes do not arrive', async () => {

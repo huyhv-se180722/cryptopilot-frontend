@@ -1,4 +1,4 @@
-import { ServiceError } from '../api/errors';
+import { isRefused } from '../api/errors';
 import { memorySessionStore, type SessionStore } from './session-store';
 
 /** Tokens of one sign-in, as the backend issues them (TECHNICAL_DESIGN 7.15). */
@@ -80,7 +80,8 @@ export class TokenSession {
 
   /**
    * One refresh at a time; concurrent callers share the same outcome.
-   * A refused refresh ends the session; a network failure keeps it.
+   * A refused refresh ends the session; a server that cannot be reached,
+   * fails or limits the rate keeps it.
    */
   refresh(): Promise<RefreshOutcome> {
     const current = this.tokens;
@@ -92,11 +93,9 @@ export class TokenSession {
           return 'renewed';
         },
         (error: unknown): RefreshOutcome => {
-          if (error instanceof ServiceError && error.code === 'HTTP_ERROR') {
-            this.end();
-            return 'ended';
-          }
-          return 'unavailable';
+          if (!isRefused(error)) return 'unavailable';
+          this.end();
+          return 'ended';
         },
       )
       .finally(() => {
