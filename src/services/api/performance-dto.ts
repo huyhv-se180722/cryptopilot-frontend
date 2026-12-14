@@ -10,11 +10,16 @@ import type {
   PerformanceBreakdownRow,
   PerformanceInsights,
   PerformanceLessonCode,
+  PerformanceReview,
+  PerformanceReviewLanguage,
+  PerformanceReviewPoint,
   PerformanceSummary,
 } from '../../types/domain';
+import { decodeAiQuota } from './ai-dto';
 import {
   decimal,
   flag,
+  instant,
   integer,
   list,
   nullableDecimal,
@@ -234,4 +239,49 @@ export function decodePerformanceInsights(body: unknown): PerformanceInsights {
     lessonMinTrades: integer(value.lessonMinTrades, 'lessonMinTrades'),
     lessonsHidden: integer(value.lessonsHidden, 'lessonsHidden'),
   };
+}
+
+const REVIEW_LANGUAGES: readonly PerformanceReviewLanguage[] = ['vi', 'en'];
+
+function decodeReviewPoints(
+  value: unknown,
+  name: string,
+): readonly PerformanceReviewPoint[] {
+  return list(value ?? [], name).map((item, index) => {
+    const point = record(item, `${name}[${index}]`);
+    return {
+      text: text(point.text, `${name}[${index}].text`),
+      evidence: list(point.evidence ?? [], `${name}[${index}].evidence`).map(
+        (code, at) => text(code, `${name}[${index}].evidence[${at}]`),
+      ),
+    };
+  });
+}
+
+/** `/ai/performance-review` (D-169 (5)), checked against T-163. */
+export function decodePerformanceReview(body: unknown): PerformanceReview {
+  const value = record(body, 'review');
+  const trades = integer(value.trades, 'trades');
+  if (trades < 1) throw new Error('trades must be at least 1');
+  return {
+    summary: text(value.summary, 'summary'),
+    strengths: decodeReviewPoints(value.strengths, 'strengths'),
+    weaknesses: decodeReviewPoints(value.weaknesses, 'weaknesses'),
+    actions: decodeReviewPoints(value.actions, 'actions'),
+    disclaimer: nullableText(value.disclaimer, 'disclaimer'),
+    trades,
+    language: oneOf(REVIEW_LANGUAGES, value.language, 'language'),
+    createdAt: instant(value.createdAt, 'createdAt'),
+    cached: flag(value.cached, 'cached'),
+    quota: decodeAiQuota(value.quota),
+  };
+}
+
+/** The 204 of `GET /ai/performance-review` is no review yet. */
+export function decodeOptionalPerformanceReview(
+  body: unknown,
+): PerformanceReview | null {
+  return body === undefined || body === null || body === ''
+    ? null
+    : decodePerformanceReview(body);
 }

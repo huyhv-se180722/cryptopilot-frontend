@@ -1769,6 +1769,20 @@ export const en = {
     breachMANUAL_CLOSE: 'Closed by hand',
     insightsLockTitle: 'Where the money went and as planned vs off plan',
     detailsToggle: 'All metrics',
+    reviewTitle: 'AI review',
+    reviewHint:
+      'Your habits and risk read from the figures above: what works, what costs you, and three rules for the next two weeks. Never a trade idea.',
+    reviewWrite: 'Write my review',
+    reviewWriting: 'Writing…',
+    reviewCost:
+      'Uses one AI question of today. The same filters and trades are shown again free.',
+    reviewStrengths: 'What works',
+    reviewWeaknesses: 'What costs you',
+    reviewActions: 'For the next two weeks',
+    reviewEvidence: 'Based on',
+    reviewWritten: 'Written {at} over {trades} trades.',
+    reviewCached: 'Written {at} over {trades} trades; shown again free.',
+    reviewAskMore: 'Ask the AI more',
   },
   journal: {
     title: 'Trading journal',

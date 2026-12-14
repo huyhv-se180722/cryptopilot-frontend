@@ -856,6 +856,27 @@ export interface PerformanceInsights {
   /** Lessons the plan leaves out. */
   lessonsHidden: number;
 }
+/** One point of the AI performance review and the figures it cites (D-169 (5)). */
+export interface PerformanceReviewPoint {
+  text: string;
+  /** Codes of the figures it rests on, e.g. `LESSON_STOP_WIDENED_AMOUNT`. */
+  evidence: readonly string[];
+}
+export type PerformanceReviewLanguage = 'vi' | 'en';
+/** `/ai/performance-review` (D-169 (5), PREMIUM). */
+export interface PerformanceReview {
+  summary: string;
+  strengths: readonly PerformanceReviewPoint[];
+  weaknesses: readonly PerformanceReviewPoint[];
+  actions: readonly PerformanceReviewPoint[];
+  disclaimer: string | null;
+  trades: number;
+  language: PerformanceReviewLanguage;
+  createdAt: string;
+  /** Read back for the same filters and trades, without using the quota. */
+  cached: boolean;
+  quota: AiQuota;
+}
 /** One day with an exit of `GET /journal/performance/equity-curve`. */
 export interface EquityPoint {
   day: string;
