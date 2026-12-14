@@ -83,6 +83,8 @@ export const en = {
     MSG63:
       'Trading on {market} is paused since {since} ({state}). Try again when it reopens.',
     MSG64: 'This account status change is not allowed.',
+    MSG66:
+      'This plan cannot be shared: a draft is never shared, and a plan is shared by one post only.',
     MSG65:
       'Your {plan} plan was granted without a payment, so it has no paid period to count demo wallet resets in.',
     MSG67:
@@ -2104,6 +2106,53 @@ export const en = {
       'Spot and Futures pairs enabled on CryptoPilot, with live prices.',
   },
   community: {
+    sharedPlan: {
+      label: 'Shared plan',
+      share: 'Share to community',
+      shareHint:
+        'Opens a new post with this plan attached and a picture of its chart. Amounts and quantities are not shared.',
+      capturing: 'Capturing the chart…',
+      attached: 'This post shares your plan',
+      attachedHint:
+        'Its levels are saved as they are now; the result updates by itself.',
+      remove: 'Do not share the plan',
+      title: '{symbol} {direction} plan',
+      content:
+        '{direction} {symbol} ({market}), {entryType} entry at {entry}. Stop loss {stopLoss}, take profit {takeProfit}, R:R {rr}.',
+      entry: 'Entry',
+      stopLoss: 'Stop loss',
+      takeProfit: 'Take profit',
+      invalidation: 'Invalidation',
+      rr: 'R:R',
+      netRr: 'Net R:R',
+      risk: 'Risk',
+      setupScore: 'Setup score',
+      timeframe: 'Timeframe',
+      open: 'View plan',
+      states: {
+        WAITING: 'Waiting for entry',
+        OPEN: 'Position open',
+        CLOSED: 'Closed',
+        CANCELLED: 'Cancelled',
+        EXPIRED: 'Expired',
+        INVALIDATED: 'Invalidated',
+      },
+      reasons: {
+        TAKE_PROFIT: 'Take profit hit',
+        STOP_LOSS: 'Stop loss hit',
+        MANUAL: 'Closed manually',
+        LIQUIDATION: 'Liquidated',
+      },
+      when: {
+        BEFORE_FILL: 'Shared before entry',
+        WHILE_OPEN: 'Shared while open',
+        AFTER_CLOSE: 'Shared after close',
+      },
+      result: 'Result {r}R',
+      stopWidened: 'Stop loss widened',
+      levelsChanged: 'Levels changed after entry',
+      outcomeLabel: 'Outcome',
+    },
     title: 'Community',
     subtitle: 'Analysis, questions and discussion from CryptoPilot traders.',
     guestSubtitle:

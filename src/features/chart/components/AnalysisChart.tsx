@@ -385,6 +385,9 @@ function build(
   };
 }
 
+/** Draws the chart as shown onto a canvas; null while it is not built. */
+export type ChartCapture = () => HTMLCanvasElement | null;
+
 /**
  * SCR-10 chart (SRS 3.3.2, BR-12): timeframe 15m / 1h / 4h / 1d (default
  * 1h, BR-08), the latest 500 closed candles and the forming one drawn
@@ -398,6 +401,9 @@ function build(
  * the price pane, where a screen lays the chart out beside other regions.
  * `drawingPairId` turns on the Trader's drawing tools (D-149): the drawings
  * of that pair are loaded, painted and edited on the price pane.
+ * `captureRef` receives a function that draws the chart as it is shown,
+ * lines included, onto a canvas (null before it is built), for sharing a
+ * plan with its chart (D-165).
  */
 export function AnalysisChart<T extends ChartTimeframe = CandleTimeframe>({
   market,
@@ -416,6 +422,7 @@ export function AnalysisChart<T extends ChartTimeframe = CandleTimeframe>({
   height,
   drawingPairId,
   expandTo,
+  captureRef,
 }: {
   market: MarketType;
   symbol: string;
@@ -444,6 +451,7 @@ export function AnalysisChart<T extends ChartTimeframe = CandleTimeframe>({
   drawingPairId?: string;
   /** The Chart screen of the pair, linked from the header. */
   expandTo?: string;
+  captureRef?: { current: ChartCapture | null };
 }) {
   const copy = useCopy();
   const locale = useLocale();
@@ -451,6 +459,13 @@ export function AnalysisChart<T extends ChartTimeframe = CandleTimeframe>({
   const { toggles, toggle } = useChartPreferences();
   const series = useChartSeries(market, symbol, timeframe, { extendable });
   const chartApi = useRef<IChartApi | null>(null);
+  useEffect(() => {
+    if (!captureRef) return;
+    captureRef.current = () => chartApi.current?.takeScreenshot() ?? null;
+    return () => {
+      captureRef.current = null;
+    };
+  }, [captureRef]);
   const loadOlder = useRef(series.loadOlder);
   const firstShown = useRef<string | null>(null);
   const container = useRef<HTMLDivElement>(null);

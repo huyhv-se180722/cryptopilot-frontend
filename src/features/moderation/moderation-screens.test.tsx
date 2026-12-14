@@ -61,6 +61,7 @@ const base = {
   createdAt: '2026-10-21T08:00:00Z',
   updatedAt: '2026-10-21T08:00:00Z',
   editedAt: null,
+  plan: null,
 };
 const item: ModerationQueueItem = {
   post: { ...base, excerpt: 'Maintenance tonight.', cover: null },

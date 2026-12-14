@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ChevronLeft, Pencil, Trash2 } from 'lucide-react';
+import { ChevronLeft, Pencil, Share2, Trash2 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';
 import { buttonClassName } from '../../components/ui/button-styles';
@@ -11,6 +11,7 @@ import { useCopy } from '../../hooks/use-copy';
 import { formatCopy } from '../../i18n/copy';
 import { errorText, messageText } from '../../i18n/messages';
 import { usePairLookup } from '../../features/market/hooks/use-market-data';
+import { planSharePath } from '../../features/community/components/plan-share';
 import { LearningCard } from '../../features/journal/components/LearningCard';
 import { AmountValue } from '../../features/journal/components/PerformanceValues';
 import { ReviewCard } from '../../features/journal/components/ReviewCard';
@@ -168,6 +169,17 @@ export function JournalEntryPage() {
                   className={buttonClassName('secondary', 'sm', 'no-underline')}
                 >
                   {j.openPlan}
+                </Link>
+              )}
+              {/* D-165: the trade's plan, shared without its amounts and
+                  without a chart picture, which only the plan screen takes. */}
+              {entry.trade.planId && (
+                <Link
+                  to={planSharePath(entry.trade.planId)}
+                  className={buttonClassName('secondary', 'sm', 'no-underline')}
+                >
+                  <Share2 size={13} aria-hidden="true" />
+                  {copy.community.sharedPlan.share}
                 </Link>
               )}
               {entry.trade.source === 'MANUAL' && (
