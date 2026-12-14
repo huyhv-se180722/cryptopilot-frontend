@@ -1,4 +1,5 @@
-import type { AccountRole } from '../../types/domain';
+import type { AccountRole, UserProfile } from '../../types/domain';
+import { decodeProfile } from '../api/profile-dto';
 import type { MessageResult } from './contracts';
 import type { TokenPair } from './token-session';
 
@@ -63,16 +64,26 @@ export function decodeMessage(body: unknown): MessageResult {
   return { messageCode };
 }
 
-/** The part of `ProfileResponse` (`GET /me/profile`) the session needs. */
+/**
+ * The part of `ProfileResponse` (`GET /me/profile`) the session needs, and
+ * the whole profile when the rest decodes too: a profile the screens cannot
+ * read must not stop a sign-in.
+ */
 export function decodeProfileIdentity(body: unknown): {
   email: string;
   displayName: string;
+  profile?: UserProfile;
 } {
   const value = record(body);
-  return {
+  const identity = {
     email: text(value.email, 'email'),
     displayName: text(value.displayName, 'displayName'),
   };
+  try {
+    return { ...identity, profile: decodeProfile(body) };
+  } catch {
+    return identity;
+  }
 }
 
 /**

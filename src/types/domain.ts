@@ -47,6 +47,8 @@ export type Entitlements = PlanEntitlements | 'unknown';
 export interface Session {
   user: User;
   entitlements: Entitlements;
+  /** The profile read to open the session, so the first screen need not read it again. */
+  profile?: { data: UserProfile; readAt: number };
 }
 /** A pair enabled by Admin on one market, in admin display order (BR-07). */
 export interface MarketPair {

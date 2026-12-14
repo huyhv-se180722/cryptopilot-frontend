@@ -117,6 +117,8 @@ export const en = {
     timeout: 'The server took too long to respond. Please try again.',
     rateLimited:
       'Too many requests. Please wait {seconds} seconds and try again.',
+    rateLimitWaiting:
+      'You are moving a little fast. The data will load by itself in a moment.',
     unknownReference: '—',
     invalidRequest:
       'The server could not accept this request: a value is missing or not valid.',

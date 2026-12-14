@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useServices } from '../../../hooks/use-services';
 import { usePaperAccount } from './use-paper-account';
-import { PAPER_KEY } from './use-paper-orders';
+import { PAPER_KEY, usePaperRefresh } from './use-paper-orders';
 
 /** Holdings are valued at the current last price, which keeps moving. */
 export const PNL_REFRESH_MS = 10_000;
@@ -16,6 +16,7 @@ export function useSpotPnl() {
     queryFn: ({ signal }) => paperTrading.spotPnl(signal),
     enabled: usePaperAccount().isSuccess,
     refetchInterval: PNL_REFRESH_MS,
+    staleTime: usePaperRefresh().staleTime,
   });
 }
 
@@ -33,6 +34,7 @@ export function usePnlAnalysis(
     queryFn: ({ signal }) => paperTrading.pnlAnalysis(market, days, signal),
     enabled: usePaperAccount().isSuccess,
     refetchInterval: EQUITY_REFRESH_MS,
+    staleTime: usePaperRefresh().staleTime,
     placeholderData: keepPreviousData,
   });
 }
@@ -45,6 +47,7 @@ export function usePaperEquity(days: number) {
     queryFn: ({ signal }) => paperTrading.equity(days, signal),
     enabled: usePaperAccount().isSuccess,
     refetchInterval: EQUITY_REFRESH_MS,
+    staleTime: usePaperRefresh().staleTime,
     placeholderData: keepPreviousData,
   });
 }

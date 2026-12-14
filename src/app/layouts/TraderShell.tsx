@@ -15,9 +15,11 @@ import {
   User,
 } from 'lucide-react';
 import { CryptoPilotLogo } from '../../components/brand/CryptoPilotLogo';
-import { useOwnAvatarUrl } from '../../features/community/hooks/use-member-profile-edit';
+import { useTopBarProfile } from '../../features/community/hooks/use-member-profile-edit';
 import { AiChatBubble } from '../../features/ai-assistant/components/AiChatBubble';
+import { useFuturesPush } from '../../features/futures-trading/hooks/use-futures';
 import { NotificationBell } from '../../features/notifications/components/NotificationBell';
+import { usePaperPush } from '../../features/paper-trading/hooks/use-paper-orders';
 import { DisclaimerFooter } from '../../components/layout/DisclaimerFooter';
 import { LanguageToggle } from '../../components/layout/LanguageToggle';
 import { ThemeToggle } from '../../components/layout/ThemeToggle';
@@ -49,7 +51,12 @@ export function TraderShell() {
   const navigate = useNavigate();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const user = auth.session?.user;
-  const avatarUrl = useOwnAvatarUrl(Boolean(user));
+  const ownProfile = useTopBarProfile(auth.session ?? null);
+  const avatarUrl = ownProfile?.avatarUrl ?? null;
+  // Here and not on the trading screens, so nothing is missed while the
+  // Trader visits another screen and what they read stays good (TR-08).
+  usePaperPush();
+  useFuturesPush();
   const fullWidth = FULL_WIDTH.test(useLocation().pathname);
 
   useEffect(() => {
@@ -185,7 +192,7 @@ export function TraderShell() {
               user ? (
                 <div className="min-w-0">
                   <div className="truncate text-xs font-semibold text-fg">
-                    {user.displayName}
+                    {ownProfile?.displayName ?? user.displayName}
                   </div>
                   <div className="truncate text-xs text-muted-dim">
                     {user.email}

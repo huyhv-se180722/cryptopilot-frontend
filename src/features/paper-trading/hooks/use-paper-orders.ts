@@ -16,7 +16,7 @@ import type {
   PlacePaperOrder,
   PlacePaperOrderList,
 } from '../../../types/domain';
-import { usePaperAccount } from './use-paper-account';
+import { usePaperAccount, usePaperAccountOpened } from './use-paper-account';
 
 export const PAPER_KEY = ['paper', 'data'] as const;
 /** CR-04: 20 rows per page. */
@@ -26,6 +26,12 @@ export const PAPER_PAGE_SIZE = 20;
  * the development exchange) the open data is read again on this rhythm.
  */
 export const PAPER_REFRESH_MS = 3_000;
+/**
+ * While the pushes arrive a read stays good this long: coming back to a
+ * screen shows it without asking again. A push makes it stale at once; only
+ * the values that move with the prices are this much behind.
+ */
+export const PAPER_FRESH_MS = 10_000;
 /** Pushes this close together are read in one go (one fill moves 3 rows). */
 export const PUSH_SETTLE_MS = 150;
 
@@ -37,30 +43,40 @@ function useAccountReady() {
 /** The reads a push makes stale, by what it changed. */
 const STALE: Record<PaperAccountEvent['kind'], readonly string[]> = {
   order: ['open', 'orders'],
-  fill: ['fills', 'ledger', 'pnl', 'equity'],
-  balance: ['wallet', 'ledger', 'pnl', 'equity'],
+  fill: ['fills', 'ledger', 'pnl', 'pnl-analysis', 'equity'],
+  balance: ['wallet', 'ledger', 'pnl', 'pnl-analysis', 'equity'],
 };
 
-/** The read rhythm: none while the pushes arrive, else `PAPER_REFRESH_MS`. */
-function useRefresh(): number | false {
+/**
+ * The read rhythm: none while the pushes arrive, else `PAPER_REFRESH_MS`,
+ * and how long a read stays good.
+ */
+export function usePaperRefresh(): {
+  refetchInterval: number | false;
+  staleTime: number;
+} {
   const { paperTrading } = useServices();
   const status = useSyncExternalStore(
     paperTrading.onAccountFeedStatus,
     paperTrading.accountFeedStatus,
     paperTrading.accountFeedStatus,
   );
-  return status === 'open' ? false : PAPER_REFRESH_MS;
+  return status === 'open'
+    ? { refetchInterval: false, staleTime: PAPER_FRESH_MS }
+    : { refetchInterval: PAPER_REFRESH_MS, staleTime: PAPER_REFRESH_MS };
 }
 
 /**
- * Follows the account's pushes on a demo trading screen (TR-08): each push
- * reads again what it changed, pushes close together in one go, and every
- * read once the connection opens again, for what was missed meanwhile.
+ * Follows the account's pushes for the whole Trader shell, once a trading
+ * screen has opened the account (TR-08): each push reads again what it
+ * changed, pushes close together in one go, and every read once the
+ * connection opens again, for what was missed meanwhile. What no screen
+ * shows is only marked, and read when a screen next shows it.
  */
 export function usePaperPush() {
   const { paperTrading } = useServices();
   const client = useQueryClient();
-  const ready = useAccountReady();
+  const ready = usePaperAccountOpened();
   useEffect(() => {
     if (!ready) return;
     let stale = new Set<string>();
@@ -99,7 +115,7 @@ export function usePaperWallet(wallet: PaperWalletType) {
     queryKey: [...PAPER_KEY, 'wallet', wallet],
     queryFn: ({ signal }) => paperTrading.getWallet(wallet, signal),
     enabled: useAccountReady(),
-    refetchInterval: useRefresh(),
+    ...usePaperRefresh(),
   });
 }
 
@@ -120,7 +136,7 @@ export function useOpenOrders(pairId: string | null) {
     queryKey: [...PAPER_KEY, 'open', pairId],
     queryFn: ({ signal }) => paperTrading.openOrders(pairId, signal),
     enabled: useAccountReady(),
-    refetchInterval: useRefresh(),
+    ...usePaperRefresh(),
   });
 }
 
@@ -167,7 +183,7 @@ export function useOrderHistory(
     queryFn: ({ signal }) =>
       paperTrading.orders(historyQuery(filter, page), signal),
     enabled: useAccountReady() && enabled,
-    refetchInterval: useRefresh(),
+    ...usePaperRefresh(),
     placeholderData: keepPreviousData,
   });
 }
@@ -187,7 +203,7 @@ export function useFillHistory(
         signal,
       ),
     enabled: useAccountReady() && enabled,
-    refetchInterval: useRefresh(),
+    ...usePaperRefresh(),
     placeholderData: keepPreviousData,
   });
 }
@@ -199,7 +215,7 @@ export function useLedger(query: PaperLedgerQuery, enabled: boolean) {
     queryKey: [...PAPER_KEY, 'ledger', query],
     queryFn: ({ signal }) => paperTrading.ledger(query, signal),
     enabled: useAccountReady() && enabled,
-    refetchInterval: useRefresh(),
+    ...usePaperRefresh(),
     placeholderData: keepPreviousData,
   });
 }

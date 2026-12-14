@@ -15,7 +15,6 @@ import { PnlAnalysisSection } from '../../features/paper-trading/components/PnlA
 import { PaperNav } from '../../features/paper-trading/components/PaperNav';
 import { SpotPnlTable } from '../../features/paper-trading/components/SpotPnlTable';
 import { PaperQueryState } from '../../features/paper-trading/components/paper-tables';
-import { usePaperPush } from '../../features/paper-trading/hooks/use-paper-orders';
 import {
   usePaperEquity,
   useSpotPnl,
@@ -34,7 +33,6 @@ type Period = (typeof PERIODS)[number];
  * number is the backend's; virtual funds only.
  */
 export function TradePnlPage() {
-  usePaperPush();
   const copy = useCopy();
   const p = copy.paper;
   const [period, setPeriod] = useState<Period>('30');

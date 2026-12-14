@@ -4,11 +4,7 @@ import { Skeleton } from '../../../components/ui/Skeleton';
 import { useCopy } from '../../../hooks/use-copy';
 import { errorText } from '../../../i18n/messages';
 import { useMarketPairs } from '../../market/hooks/use-market-data';
-import {
-  useFuturesAccount,
-  useFuturesPositions,
-  useFuturesPush,
-} from '../hooks/use-futures';
+import { useFuturesAccount, useFuturesPositions } from '../hooks/use-futures';
 import { FuturesBottomPanel } from './FuturesBottomPanel';
 
 /** The height of a tab's box on the orders page, px. */
@@ -25,7 +21,6 @@ export function FuturesOrdersView() {
   const p = copy.paper;
   const pairs = useMarketPairs('futures');
   const [symbol, setSymbol] = useState('');
-  useFuturesPush();
   const account = useFuturesAccount();
   const positions = useFuturesPositions(null);
   const ticks = useMemo(

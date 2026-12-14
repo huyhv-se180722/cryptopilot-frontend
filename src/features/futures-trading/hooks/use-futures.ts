@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMutation } from '../../../hooks/use-mutation';
 import { useServices } from '../../../hooks/use-services';
@@ -11,27 +11,20 @@ import type {
   PositionSide,
 } from '../../../types/futures';
 import type { Decimal } from '../../../types/domain';
-import { usePaperAccount } from '../../paper-trading/hooks/use-paper-account';
+import {
+  usePaperAccount,
+  usePaperAccountOpened,
+} from '../../paper-trading/hooks/use-paper-account';
+import { usePaperRefresh } from '../../paper-trading/hooks/use-paper-orders';
 
 export const FUTURES_KEY = ['paper', 'futures'] as const;
-/** While the account's pushes do not arrive, the open data is read on this rhythm. */
+/** The rhythm of the positions, whose uPnL moves with the mark. */
 export const FUTURES_REFRESH_MS = 3_000;
 const PUSH_SETTLE_MS = 150;
 
 /** Reads run once the demo account is open (the backend answers MSG41 before). */
 function useReady() {
   return usePaperAccount().isSuccess;
-}
-
-/** None while the pushes arrive, else `FUTURES_REFRESH_MS`. */
-function useRefresh(): number | false {
-  const { paperTrading } = useServices();
-  const status = useSyncExternalStore(
-    paperTrading.onAccountFeedStatus,
-    paperTrading.accountFeedStatus,
-    paperTrading.accountFeedStatus,
-  );
-  return status === 'open' ? false : FUTURES_REFRESH_MS;
 }
 
 /** The reads a push makes stale, by what it changed. */
@@ -44,18 +37,15 @@ const STALE: Record<FuturesAccountEvent['kind'], readonly string[]> = {
 };
 
 /**
- * Follows the Trader's Futures queues (TR-41, TR-43): each push reads again
- * what it changed, pushes close together in one go, every read once the
- * connection opens again; a margin call is handed to `onMarginCall`.
+ * Follows the Trader's Futures queues for the whole Trader shell, once a
+ * trading screen has opened the account (TR-41, TR-43): each push reads
+ * again what it changed, pushes close together in one go, every read once
+ * the connection opens again.
  */
-export function useFuturesPush(
-  onMarginCall?: (
-    event: Extract<FuturesAccountEvent, { kind: 'marginCall' }>,
-  ) => void,
-) {
+export function useFuturesPush() {
   const { futuresTrading, paperTrading } = useServices();
   const client = useQueryClient();
-  const ready = useReady();
+  const ready = usePaperAccountOpened();
   useEffect(() => {
     if (!ready) return;
     let stale = new Set<string>();
@@ -71,7 +61,6 @@ export function useFuturesPush(
     };
     const stop = futuresTrading.subscribe((event) => {
       STALE[event.kind].forEach((part) => stale.add(part));
-      if (event.kind === 'marginCall') onMarginCall?.(event);
       timer ??= setTimeout(flush, PUSH_SETTLE_MS);
     });
     let open = paperTrading.accountFeedStatus() === 'open';
@@ -86,7 +75,23 @@ export function useFuturesPush(
       stopStatus();
       if (timer) clearTimeout(timer);
     };
-  }, [ready, futuresTrading, paperTrading, client, onMarginCall]);
+  }, [ready, futuresTrading, paperTrading, client]);
+}
+
+/** Hands each margin call (TR-43) to `onMarginCall` while the screen shows. */
+export function useMarginCalls(
+  onMarginCall: (
+    event: Extract<FuturesAccountEvent, { kind: 'marginCall' }>,
+  ) => void,
+) {
+  const { futuresTrading } = useServices();
+  const ready = useReady();
+  useEffect(() => {
+    if (!ready) return;
+    return futuresTrading.subscribe((event) => {
+      if (event.kind === 'marginCall') onMarginCall(event);
+    });
+  }, [ready, futuresTrading, onMarginCall]);
 }
 
 export function useFuturesAccount() {
@@ -95,7 +100,7 @@ export function useFuturesAccount() {
     queryKey: [...FUTURES_KEY, 'account'],
     queryFn: ({ signal }) => futuresTrading.account(signal),
     enabled: useReady(),
-    refetchInterval: useRefresh(),
+    ...usePaperRefresh(),
   });
 }
 
@@ -107,6 +112,7 @@ export function useFuturesPositions(symbol: string | null) {
     queryFn: ({ signal }) => futuresTrading.positions(symbol, signal),
     enabled: useReady(),
     refetchInterval: FUTURES_REFRESH_MS,
+    staleTime: FUTURES_REFRESH_MS,
   });
 }
 
@@ -116,7 +122,7 @@ export function useFuturesOpenOrders(symbol: string | null) {
     queryKey: [...FUTURES_KEY, 'orders', symbol],
     queryFn: ({ signal }) => futuresTrading.openOrders(symbol, signal),
     enabled: useReady(),
-    refetchInterval: useRefresh(),
+    ...usePaperRefresh(),
   });
 }
 
@@ -126,7 +132,7 @@ export function useFuturesOpenAlgoOrders(symbol: string | null) {
     queryKey: [...FUTURES_KEY, 'algo', symbol],
     queryFn: ({ signal }) => futuresTrading.openAlgoOrders(symbol, signal),
     enabled: useReady(),
-    refetchInterval: useRefresh(),
+    ...usePaperRefresh(),
   });
 }
 
