@@ -6,12 +6,15 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { Tabs } from '../../components/ui/Tabs';
+import { CommentCaseDialog } from '../../features/moderation/components/CommentCaseDialog';
+import { CommentQueueTable } from '../../features/moderation/components/CommentQueueTable';
 import { HiddenPostDialog } from '../../features/moderation/components/HiddenPostDialog';
 import { HiddenPostsTable } from '../../features/moderation/components/HiddenPostsTable';
 import { ModerationCaseDialog } from '../../features/moderation/components/ModerationCaseDialog';
 import { ModerationQueueTable } from '../../features/moderation/components/ModerationQueueTable';
 import {
   QUEUE_PAGE_SIZE,
+  useCommentQueue,
   useHiddenPosts,
   useModerationQueue,
 } from '../../features/moderation/hooks/use-moderation';
@@ -19,7 +22,7 @@ import { useCopy } from '../../hooks/use-copy';
 import { formatCopy } from '../../i18n/copy';
 import { errorText } from '../../i18n/messages';
 
-type Tab = 'queue' | 'hidden';
+type Tab = 'queue' | 'comments' | 'hidden';
 
 /**
  * SCR-36 Report moderation (SRS 3.11.3, UC-43), from the Figma
@@ -30,7 +33,8 @@ type Tab = 'queue' | 'hidden';
  * post and lists only the open ones.
  *
  * The Hidden posts tab (DEF-04) lists what a decision hid, so it can be
- * restored once its reports have left the queue.
+ * restored once its reports have left the queue. The Reported comments
+ * tab (D-125) lists the comments with open reports the same way.
  */
 export function AdminReportsPage() {
   const copy = useCopy();
@@ -40,7 +44,10 @@ export function AdminReportsPage() {
   const [hiddenPage, setHiddenPage] = useState(1);
   const [reviewing, setReviewing] = useState<string | null>(null);
   const [restoring, setRestoring] = useState<string | null>(null);
+  const [commentPage, setCommentPage] = useState(1);
+  const [reviewingComment, setReviewingComment] = useState<string | null>(null);
   const queue = useModerationQueue(queuePage);
+  const commentQueue = useCommentQueue(commentPage);
   const hidden = useHiddenPosts(hiddenPage);
   const total = queue.data?.total ?? 0;
 
@@ -60,6 +67,33 @@ export function AdminReportsPage() {
         onReview={(item) => setReviewing(item.post.id)}
       />
       <Pager page={queuePage} total={total} onChange={setQueuePage} />
+    </>
+  );
+
+  const commentBody = commentQueue.isPending ? (
+    <Loading />
+  ) : commentQueue.isError ? (
+    <ErrorState
+      message={errorText(copy, commentQueue.error)}
+      onRetry={() => void commentQueue.refetch()}
+    />
+  ) : commentQueue.data.items.length === 0 ? (
+    <EmptyState
+      icon={MessageSquare}
+      title={m.comments.empty}
+      description={m.comments.emptyHint}
+    />
+  ) : (
+    <>
+      <CommentQueueTable
+        items={commentQueue.data.items}
+        onReview={(item) => setReviewingComment(item.comment.id)}
+      />
+      <Pager
+        page={commentPage}
+        total={commentQueue.data.total}
+        onChange={setCommentPage}
+      />
     </>
   );
 
@@ -117,6 +151,12 @@ export function AdminReportsPage() {
             ...(queue.data ? { count: queue.data.total } : {}),
           },
           {
+            id: 'comments',
+            label: m.tabComments,
+            panel: tab === 'comments' ? commentBody : null,
+            ...(commentQueue.data ? { count: commentQueue.data.total } : {}),
+          },
+          {
             id: 'hidden',
             label: m.tabHidden,
             panel: tab === 'hidden' ? hiddenBody : null,
@@ -127,6 +167,10 @@ export function AdminReportsPage() {
       <ModerationCaseDialog
         postId={reviewing}
         onClose={() => setReviewing(null)}
+      />
+      <CommentCaseDialog
+        commentId={reviewingComment}
+        onClose={() => setReviewingComment(null)}
       />
       <HiddenPostDialog postId={restoring} onClose={() => setRestoring(null)} />
     </div>

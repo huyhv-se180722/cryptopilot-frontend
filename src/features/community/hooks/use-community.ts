@@ -490,6 +490,18 @@ export function useReportPost() {
   );
 }
 
+/** Reports a comment that is not the caller's (D-125). */
+export function useReportComment() {
+  const { community } = useServices();
+  return useMutation(
+    useCallback(
+      (commentId: string, report: PostReport) =>
+        community.reportComment(commentId, report),
+      [community],
+    ),
+  );
+}
+
 /** Uploads one file of the post form (D-98); the form keeps the key. */
 export function useMediaUpload() {
   const { community } = useServices();

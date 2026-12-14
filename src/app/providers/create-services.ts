@@ -78,6 +78,10 @@ import {
   createPendingAcademyService,
 } from '../../services/api/academy';
 import {
+  createHttpAcademyAdminService,
+  createPendingAcademyAdminService,
+} from '../../services/api/academy-admin';
+import {
   createHttpNewsAdminService,
   createPendingNewsAdminService,
 } from '../../services/api/news-admin';
@@ -222,6 +226,9 @@ export async function createServices(env: Environment): Promise<Services> {
     academy: connected
       ? createHttpAcademyService(http)
       : createPendingAcademyService(),
+    academyAdmin: connected
+      ? createHttpAcademyAdminService(http)
+      : createPendingAcademyAdminService(),
     newsAdmin: connected
       ? createHttpNewsAdminService(http)
       : createPendingNewsAdminService(),

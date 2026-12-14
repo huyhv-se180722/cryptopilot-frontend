@@ -740,7 +740,9 @@ describe('AI assistant screen (SCR-29, UC-35, UC-36, T-076)', () => {
     );
 
     expect(await screen.findByText('Câu hỏi cũ')).toBeTruthy();
-    expect(screen.getByText('Trợ lý AI có ở gói PRO và PREMIUM')).toBeTruthy();
+    expect(
+      screen.getByText('Trợ lý Crypto có ở gói PRO và PREMIUM'),
+    ).toBeTruthy();
     expect(
       screen.getByRole('link', { name: 'Xem các gói' }).getAttribute('href'),
     ).toBe('/subscription');
@@ -815,7 +817,7 @@ describe('floating chat for general questions', () => {
     );
 
     await user.click(
-      await screen.findByRole('button', { name: 'Hỏi nhanh trợ lý AI' }),
+      await screen.findByRole('button', { name: 'Hỏi nhanh trợ lý Crypto' }),
     );
     expect(
       screen.getByRole('dialog', { name: 'Hỏi nhanh CryptoPilot AI' }),
@@ -835,7 +837,7 @@ describe('floating chat for general questions', () => {
   it('opens when SCR-29 asks for it and closes with Escape', async () => {
     const user = userEvent.setup();
     await openBubble(aiService(PRO, { items: [] }));
-    await screen.findByRole('button', { name: 'Hỏi nhanh trợ lý AI' });
+    await screen.findByRole('button', { name: 'Hỏi nhanh trợ lý Crypto' });
 
     act(() => {
       window.dispatchEvent(new Event(OPEN_AI_BUBBLE_EVENT));
@@ -858,11 +860,11 @@ describe('floating chat for general questions', () => {
     );
 
     await user.click(
-      await screen.findByRole('button', { name: 'Hỏi nhanh trợ lý AI' }),
+      await screen.findByRole('button', { name: 'Hỏi nhanh trợ lý Crypto' }),
     );
 
     expect(
-      await screen.findByText('Trợ lý AI có ở gói PRO và PREMIUM'),
+      await screen.findByText('Trợ lý Crypto có ở gói PRO và PREMIUM'),
     ).toBeTruthy();
     expect(screen.queryByRole('textbox')).toBeNull();
   });

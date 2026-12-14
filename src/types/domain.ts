@@ -1099,6 +1099,8 @@ export interface MemberProfile {
   followedByMe: boolean;
   blockedByMe: boolean;
   me: boolean;
+  /** An administrator: neither followed nor blocked (D-125, TC_MEM_010). */
+  administrator: boolean;
   /** What the member wrote about themselves, or null (D-99). */
   bio: string | null;
   /** One https link the member gave, or null (D-99). */
@@ -1195,6 +1197,52 @@ export interface ModerationReport {
 export interface ModerationCase {
   post: PostDetail;
   reports: readonly ModerationReport[];
+}
+/** A decision on the open reports of a comment (D-125). */
+export type CommentModerationAction =
+  'HIDE_COMMENT' | 'REMOVE_COMMENT' | 'DISMISS' | 'WARN_USER' | 'BAN_USER';
+export type CommentStatus = 'PUBLISHED' | 'HIDDEN' | 'DELETED';
+/** A comment as a moderator sees it, whatever its status (D-125). */
+export interface ModeratedComment {
+  id: string;
+  postId: string;
+  postTitle: string;
+  author: PostAuthor;
+  content: string;
+  status: CommentStatus;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+}
+/** One comment of the reported-comments queue with its open reports gathered. */
+export interface CommentQueueItem {
+  comment: ModeratedComment;
+  reportCount: number;
+  reasons: readonly ReportReason[];
+  firstReportedAt: ISODateTime;
+  lastReportedAt: ISODateTime;
+}
+export interface CommentQueuePage {
+  items: readonly CommentQueueItem[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+/** A report of a comment, with the text the comment had when reported. */
+export interface CommentModerationReport extends ModerationReport {
+  reportedContent: string;
+}
+/** A reported comment as a moderator opens it; its reports become REVIEWING. */
+export interface CommentModerationCase {
+  comment: ModeratedComment;
+  reports: readonly CommentModerationReport[];
+}
+export interface CommentModerationResult {
+  commentId: string;
+  action: CommentModerationAction;
+  commentStatus: CommentStatus;
+  resolvedReports: number;
+  /** True when this decision banned the author (not one banned before). */
+  authorBanned: boolean;
 }
 export interface ModerationResult {
   postId: string;
@@ -2147,6 +2195,63 @@ export interface AcademyProgress {
   publishedTotal: number;
   pathCompleted: number;
   pathTotal: number;
+}
+
+/** Where an Academy lesson stands for readers: only PUBLISHED is shown (T-114). */
+export type AcademyArticleStatus = 'DRAFT' | 'PUBLISHED' | 'HIDDEN';
+/** A row of the Academy console's lesson list, any status. */
+export interface AdminAcademyArticleSummary {
+  id: string;
+  slug: string;
+  title: string;
+  topicSlug: string;
+  topicName: string;
+  level: AcademyLevel;
+  status: AcademyArticleStatus;
+  sortOrder: number;
+  pathOrder: number | null;
+  publishedAt: ISODateTime | null;
+  updatedAt: ISODateTime;
+}
+export interface AdminAcademyArticlePage {
+  items: readonly AdminAcademyArticleSummary[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+/** What the Academy lesson form sends; `version` names the copy edited. */
+export interface AcademyArticleDraft {
+  topic: string;
+  slug: string;
+  title: string;
+  summary: string;
+  body: string;
+  level: AcademyLevel;
+  readingMinutes: number;
+  sortOrder: number;
+  pathOrder: number | null;
+  appLink: string | null;
+  coverImageUrl: string | null;
+  coverCredit: string | null;
+}
+/** A lesson as the editor opens it, whatever its status. */
+export interface AdminAcademyArticle extends AcademyArticleDraft {
+  id: string;
+  status: AcademyArticleStatus;
+  publishedAt: ISODateTime | null;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+  version: number;
+}
+/** A topic of the Academy console with its number of lessons. */
+export interface AdminAcademyTopic {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  sortOrder: number;
+  articles: number;
+  version: number;
 }
 
 /** Whether a pair is offered at all (UC-45); its markets switch on and off apart. */

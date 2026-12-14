@@ -97,7 +97,7 @@ function anyText(value: unknown, name: string): string {
   return value;
 }
 
-function decodeAuthor(body: unknown): PostAuthor {
+export function decodeAuthor(body: unknown): PostAuthor {
   const value = record(body, 'author');
   return {
     userId: text(value.userId, 'author.userId'),
@@ -344,6 +344,8 @@ export function decodeMember(body: unknown): MemberProfile {
     followedByMe: flag(value.followedByMe ?? false, 'followedByMe'),
     blockedByMe: flag(value.blockedByMe ?? false, 'blockedByMe'),
     me: flag(value.me, 'me'),
+    // A backend before TC_MEM_010 sends no flag: the backend still refuses.
+    administrator: flag(value.administrator ?? false, 'administrator'),
     bio: nullableText(value.bio, 'bio'),
     websiteUrl: safeLink(value.websiteUrl),
     bannerUrl: nullableText(value.bannerUrl, 'bannerUrl'),
