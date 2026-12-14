@@ -1113,6 +1113,8 @@ export interface FeedQuery {
   author?: string;
   /** Search in titles and texts, 2–100 characters (D-99). */
   q?: string;
+  /** Only posts that share a plan: a member's Plans tab (D-165). */
+  withPlan?: boolean;
   page: number;
   pageSize: number;
 }
@@ -1209,6 +1211,27 @@ export interface MemberProfile {
   influenceScore: number;
   /** Analytical Depth (D-125); 0 when they published nothing. */
   depthScore: number;
+}
+/**
+ * How the plans a member shared went (D-165, D-171), read now as each card
+ * shows it. Only plans shared before their trade closed count; those shared
+ * after are only `sharedAfterClose`. Counts and R only, never an amount.
+ */
+export interface SharedPlanRecord {
+  shared: number;
+  waiting: number;
+  open: number;
+  closed: number;
+  takeProfit: number;
+  stopLoss: number;
+  /** Closed by hand or liquidated. */
+  otherCloses: number;
+  /** Cancelled, expired or invalidated before a fill. */
+  notFilled: number;
+  closedWithR: number;
+  /** Decimal string, 2 places, or null with no closed plan with R. */
+  averageRealizedR: string | null;
+  sharedAfterClose: number;
 }
 /** A coin a member's posts talk about: Token Mentions on their page (D-99). */
 export interface TokenMention {

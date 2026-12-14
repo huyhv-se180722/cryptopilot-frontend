@@ -17,6 +17,7 @@ import {
   decodeMemberCommentPage,
   decodePostDetail,
   decodePostPage,
+  decodeSharedPlanRecord,
   decodeTokenMentions,
   decodeTrendingCoins,
   decodeCoinSentiment,
@@ -55,6 +56,7 @@ export function createPendingCommunityService(): CommunityService {
     report: async () => integrationPending(),
     reportComment: async () => integrationPending(),
     member: async () => integrationPending(),
+    planRecord: async () => integrationPending(),
     tokenMentions: async () => integrationPending(),
     memberComments: async () => integrationPending(),
     memberReactions: async () => integrationPending(),
@@ -241,6 +243,7 @@ export function createHttpCommunityService(http: HttpClient): CommunityService {
             market: q.market?.toUpperCase(),
             author: q.author,
             q: q.q,
+            withPlan: q.withPlan ? 'true' : undefined,
             page: q.page,
             pageSize: q.pageSize,
           }),
@@ -339,6 +342,12 @@ export function createHttpCommunityService(http: HttpClient): CommunityService {
       http.request({
         path: 'community/members/' + id(memberId),
         decode: decodeMember,
+        ...withSignal(signal),
+      }),
+    planRecord: (memberId, signal) =>
+      http.request({
+        path: 'community/members/' + id(memberId) + '/plan-record',
+        decode: decodeSharedPlanRecord,
         ...withSignal(signal),
       }),
     tokenMentions: (memberId, limit, signal) =>

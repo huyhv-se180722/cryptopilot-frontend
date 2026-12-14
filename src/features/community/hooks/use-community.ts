@@ -141,6 +141,15 @@ export function useMember(id: string) {
   });
 }
 
+/** How the plans a member shared went, for their page (D-165, D-171). */
+export function usePlanRecord(memberId: string) {
+  const { community } = useServices();
+  return useQuery({
+    queryKey: [...COMMUNITY_KEY, 'member', memberId, 'plan-record'],
+    queryFn: ({ signal }) => community.planRecord(memberId, signal),
+  });
+}
+
 /** The coins a member's posts talk about, for Token Mentions (D-99). */
 export function useTokenMentions(memberId: string, enabled = true) {
   const { community } = useServices();

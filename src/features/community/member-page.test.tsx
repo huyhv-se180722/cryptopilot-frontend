@@ -13,6 +13,7 @@ import { createPendingProfileService } from '../../services/api/profile';
 import type {
   CommunityProfileUpdate,
   MemberProfile,
+  SharedPlanRecord,
   UserProfile,
 } from '../../types/domain';
 import { fakeAuth, page, renderRoutes, testTrader } from '../../test/render';
@@ -46,6 +47,20 @@ const LAN: MemberProfile = {
   bannerUrl: null,
   influenceScore: 146.67,
   depthScore: 12.5,
+};
+
+const EMPTY_RECORD: SharedPlanRecord = {
+  shared: 0,
+  waiting: 0,
+  open: 0,
+  closed: 0,
+  takeProfit: 0,
+  stopLoss: 0,
+  otherCloses: 0,
+  notFilled: 0,
+  closedWithR: 0,
+  averageRealizedR: null,
+  sharedAfterClose: 0,
 };
 
 function community(overrides: Partial<CommunityService>): CommunityService {
@@ -84,6 +99,7 @@ function community(overrides: Partial<CommunityService>): CommunityService {
       total: 1,
     }),
     memberReactions: async () => emptyPage,
+    planRecord: async () => EMPTY_RECORD,
     ...overrides,
   };
 }
@@ -91,6 +107,77 @@ function community(overrides: Partial<CommunityService>): CommunityService {
 const signedIn = fakeAuth({ restoreSession: async () => testTrader });
 
 describe('member page (D-99)', () => {
+  it('D-171: shows the record of the plans shared before their result, and the rest apart', async () => {
+    await renderRoutes(
+      [page('/community/members/:memberId', <MemberPage />)],
+      '/community/members/lan',
+      signedIn,
+      {
+        community: community({
+          planRecord: async () => ({
+            shared: 7,
+            waiting: 1,
+            open: 1,
+            closed: 4,
+            takeProfit: 1,
+            stopLoss: 1,
+            otherCloses: 2,
+            notFilled: 1,
+            closedWithR: 3,
+            averageRealizedR: '0.50',
+            sharedAfterClose: 2,
+          }),
+        }),
+      },
+    );
+    // The name carries the hint of the Info icon after the title.
+    const card = await screen.findByRole('region', {
+      name: /^Shared plan record/,
+    });
+    expect(
+      await within(card).findByText('7 plans shared before the result'),
+    ).toBeTruthy();
+    expect(within(card).getByText('+0.50R')).toBeTruthy();
+    expect(within(card).getByText('Average result (3 closed)')).toBeTruthy();
+    expect(
+      within(card).getByText('1 open · 1 waiting · 1 not filled'),
+    ).toBeTruthy();
+    expect(
+      within(card).getByText('+2 shared after close, not counted'),
+    ).toBeTruthy();
+    const figures = Object.fromEntries(
+      Array.from(card.querySelectorAll('dl div')).map((row) => [
+        row.querySelector('dt')?.textContent,
+        row.querySelector('dd')?.textContent,
+      ]),
+    );
+    expect(figures).toEqual({
+      'Take profit': '1',
+      'Stop loss': '1',
+      'Other closes': '2',
+    });
+  });
+
+  it('D-165: the Plans tab lists only the member’s posts that share a plan', async () => {
+    const user = userEvent.setup();
+    const feed = vi.fn(async () => emptyPage);
+    await renderRoutes(
+      [page('/community/members/:memberId', <MemberPage />)],
+      '/community/members/lan',
+      signedIn,
+      { community: community({ feed }) },
+    );
+    expect(
+      await screen.findByText('No plan shared before its result yet.'),
+    ).toBeTruthy();
+    await user.click(await screen.findByRole('tab', { name: 'Plans' }));
+    expect(await screen.findByText('No plan shared yet.')).toBeTruthy();
+    expect(feed).toHaveBeenLastCalledWith(
+      expect.objectContaining({ author: 'lan', withPlan: true }),
+      expect.anything(),
+    );
+  });
+
   it("shows a member's card, insights and token mentions, and their comments", async () => {
     const user = userEvent.setup();
     await renderRoutes(

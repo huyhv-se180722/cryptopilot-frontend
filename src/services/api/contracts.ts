@@ -168,6 +168,7 @@ import type {
   PairSettings,
   PairStatus,
   SystemSetting,
+  SharedPlanRecord,
   TokenMention,
   CommunityProfileUpdate,
   OpenInterestPoint,
@@ -629,6 +630,11 @@ export interface CommunityService {
   /** Reports a comment that is not the caller's (D-125). */
   reportComment(commentId: string, report: PostReport): Promise<void>;
   member(id: string, signal?: AbortSignal): Promise<MemberProfile>;
+  /**
+   * How the plans a member shared went (D-165, D-171); public, MSG41 as the
+   * member page.
+   */
+  planRecord(memberId: string, signal?: AbortSignal): Promise<SharedPlanRecord>;
   /** The coins a member's posts talk about, most posted first (D-99). */
   tokenMentions(
     memberId: string,
