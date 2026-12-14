@@ -25,10 +25,11 @@ import { formatInstantLocal } from '../../utils/instant-format';
  * SCR-42 AI Configuration (SRS 3.11.7, UC-50): the versions of the AI
  * chat's model, system prompt, temperature, output tokens and disclaimer,
  * the newest first, and the order the active one tries the models in. The
- * news summaries have their own settings on the server. A new version starts from the active one and is saved inactive;
- * activating it deactivates the previous, which stays as history. Every
- * change is audited by the backend (BR-57). No Figma frame: the layout
- * follows SCR-41.
+ * news summaries have their own settings on the server. A new version
+ * starts from the active one and is saved inactive; activating it
+ * deactivates the previous, which stays as history. Every change is
+ * audited by the backend (BR-57). No Figma frame: the layout follows
+ * SCR-41.
  */
 export function AdminAiConfigPage() {
   const copy = useCopy();
