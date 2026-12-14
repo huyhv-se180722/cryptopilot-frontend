@@ -8,6 +8,7 @@ import type { HttpClient } from './http-client';
 import {
   decodeEquityCurve,
   decodePerformanceBreakdown,
+  decodePerformanceInsights,
   decodePerformanceSummary,
 } from './performance-dto';
 
@@ -23,6 +24,7 @@ export function createPendingPerformanceService(): PerformanceService {
     summary: async () => integrationPending(),
     breakdown: async () => integrationPending(),
     equityCurve: async () => integrationPending(),
+    insights: async () => integrationPending(),
   };
 }
 
@@ -64,6 +66,12 @@ export function createHttpPerformanceService(
       http.request({
         path: 'journal/performance/equity-curve' + query(filter),
         decode: decodeEquityCurve,
+        ...(signal ? { signal } : {}),
+      }),
+    insights: (filter, signal) =>
+      http.request({
+        path: 'journal/performance/insights' + query(filter),
+        decode: decodePerformanceInsights,
         ...(signal ? { signal } : {}),
       }),
   };

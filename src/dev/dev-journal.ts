@@ -5,11 +5,13 @@ import type {
 import { ServiceError } from '../services/api/errors';
 import type {
   EquityPoint,
+  InsightGroup,
   JournalEntry,
   ManualTradeInput,
   PerformanceAdvanced,
   PerformanceBreakdownRow,
   PerformanceFilter,
+  PerformanceInsights,
   Session,
   TradingPlan,
 } from '../types/domain';
@@ -72,6 +74,82 @@ function profitFactor(
 
 function realizedR(trades: readonly DevTrade[]) {
   return mean(trades.map((trade) => ratio(net(trade), trade.risk)));
+}
+
+/**
+ * The insights of the development data: every trade counts as planned, so
+ * nothing leaks but the fees and funding, and no lesson is drawn.
+ */
+function insights(
+  trades: readonly DevTrade[],
+  from: string | null,
+  to: string,
+  full: boolean,
+): PerformanceInsights {
+  const { wins, losses, winRate, winners, losers } = counts(trades);
+  const netPnl = sum(trades.map(net));
+  const expectancyR = realizedR(trades);
+  const all: InsightGroup = {
+    trades: trades.length,
+    wins,
+    losses,
+    winRate,
+    netPnl,
+    tradesWithR: trades.length,
+    expectancyR,
+  };
+  const none: InsightGroup = {
+    trades: 0,
+    wins: 0,
+    losses: 0,
+    winRate: null,
+    netPnl: '0',
+    tradesWithR: 0,
+    expectancyR: null,
+  };
+  const leak = { trades: 0, amount: '0', r: '0' };
+  return {
+    from,
+    to,
+    verdict: {
+      trades: trades.length,
+      tradesWithR: trades.length,
+      minTrades: 20,
+      enoughTrades: trades.length >= 20,
+      winRate,
+      averageWinR: realizedR(winners),
+      averageLossR: realizedR(losers),
+      expectancyR,
+      totalNetPnl: netPnl,
+    },
+    leaks: full
+      ? {
+          netPnl,
+          lateEntry: leak,
+          lossBeyondStop: leak,
+          givebackBeforeManualClose: leak,
+          fees: sum(trades.map((trade) => trade.feeAmount ?? '0')),
+          funding: sum(trades.map((trade) => trade.fundingFeeAmount ?? '0')),
+        }
+      : null,
+    discipline: full
+      ? {
+          asPlanned: all,
+          offPlan: none,
+          breaches: (
+            [
+              'NO_STOP_LOSS',
+              'STOP_WIDENED',
+              'LATE_ENTRY',
+              'MANUAL_CLOSE',
+            ] as const
+          ).map((breach) => ({ breach, figures: none })),
+        }
+      : null,
+    lessons: [],
+    lessonMinTrades: 5,
+    lessonsHidden: 0,
+  };
 }
 
 function curve(trades: readonly DevTrade[]): readonly EquityPoint[] {
@@ -442,6 +520,13 @@ export function createDevelopmentJournal(
         await gate();
         return curve(counted(filter));
       },
+      insights: async (filter) =>
+        insights(
+          counted(filter),
+          filter.from ?? null,
+          filter.to ?? addDays(businessDay(now()), 1),
+          await allowed(),
+        ),
     },
   };
 }

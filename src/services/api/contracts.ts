@@ -76,6 +76,7 @@ import type {
   PerformanceBreakdownKind,
   PerformanceBreakdownRow,
   PerformanceFilter,
+  PerformanceInsights,
   PerformanceSummary,
   Candle,
   CandleTimeframe,
@@ -548,6 +549,14 @@ export interface PerformanceService {
     filter: PerformanceFilter,
     signal?: AbortSignal,
   ): Promise<readonly EquityPoint[]>;
+  /**
+   * Every plan (D-169): FREE gets the verdict and the first lesson, with
+   * `leaks` and `discipline` null.
+   */
+  insights(
+    filter: PerformanceFilter,
+    signal?: AbortSignal,
+  ): Promise<PerformanceInsights>;
 }
 /** What a reaction is on: a post (like, save) or a comment (like only). */
 export type ReactionTarget =

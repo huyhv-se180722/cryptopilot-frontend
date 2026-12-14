@@ -1692,6 +1692,83 @@ export const en = {
     columnProfitFactor: 'Profit factor',
     columnAverageR: 'Avg R',
     viewPlans: 'View plans',
+    insightsLabel: 'What your performance means',
+    verdictTitle: 'Do you have an edge?',
+    verdictExpectancy: 'Expectancy per trade',
+    verdictSentence:
+      'You win {winRate} of trades; a win averages {winR}R and a loss {lossR}R, so each trade earns {expectancy}R on average.',
+    verdictMeaningPositive:
+      'Positive: over many trades your way of trading makes money for each unit of risk you take.',
+    verdictMeaningNegative:
+      'Negative: over many trades your way of trading loses money; fix the costliest habit below first.',
+    verdictMeaningZero: 'Around zero: your trades roughly break even.',
+    verdictNoR:
+      'No trade has a stop loss yet, so there is no R to judge an edge with.',
+    verdictRMeaning: '1R is the amount you planned to lose on a trade.',
+    verdictEnough: 'Enough trades: {trades}',
+    verdictNotEnough: 'Too few trades to judge: {trades} of {min}',
+    verdictNet: 'Net P/L {value}',
+    lessonsTitle: 'What to fix first',
+    lessonsHint: 'Habits that cost you money, the costliest first.',
+    lessonsEmpty:
+      'No lesson yet: a habit is reported once it shows in at least {min} trades and costs money.',
+    lessonsHidden: '{count} more lessons with PRO',
+    lessonCost: 'Cost {amount} USDT',
+    lessonCostR: 'Cost {amount} USDT ({r}R)',
+    lessonBaselineAsPlanned: 'against {r}R on your trades kept as planned',
+    lessonBaselineBreakeven:
+      'against breaking even (too few trades kept as planned to compare)',
+    lessonSTOP_WIDENED:
+      '{trades} trades with a widened stop loss averaged {r}R, {baseline}.',
+    lessonLATE_ENTRY: '{trades} late entries averaged {r}R, {baseline}.',
+    lessonMANUAL_CLOSE:
+      '{trades} trades closed by hand averaged {r}R, {baseline}.',
+    lessonNO_STOP_LOSS:
+      '{trades} trades without a stop loss lost money together.',
+    lessonLOSS_BEYOND_STOP:
+      '{trades} losing trades lost more than the risk you planned.',
+    ruleSTOP_WIDENED:
+      'Rule to try: never move the stop loss further away after the entry.',
+    ruleLATE_ENTRY:
+      'Rule to try: enter only near the planned entry; skip the trade when the price has run away.',
+    ruleMANUAL_CLOSE:
+      'Rule to try: let the stop loss and take profit work; close by hand only when the plan is invalidated.',
+    ruleNO_STOP_LOSS: 'Rule to try: set a stop loss before every entry.',
+    ruleLOSS_BEYOND_STOP:
+      'Rule to try: check leverage, slippage and stop moves so a loss stays within 1R.',
+    leaksTitle: 'Where did the money go?',
+    leaksHint:
+      'From the result your plans allowed to your net P/L; every step is measured on your trades.',
+    leaksStart: 'Result without the leaks',
+    leaksLateEntry: 'Late entries',
+    leaksLateEntryHint: 'Filled at a worse price than planned',
+    leaksBeyondStop: 'Losses beyond the stop',
+    leaksBeyondStopHint: 'Widened stop, slippage or liquidation',
+    leaksGiveback: 'Profit given back before a manual close',
+    leaksGivebackHint: 'Best open profit minus what you closed at',
+    leaksFees: 'Fees',
+    leaksFunding: 'Funding',
+    leaksFundingHint: '+ received, − paid',
+    leaksEnd: 'Net P/L',
+    leaksTrades: '{count} trades · {r}R',
+    leaksChart: 'Waterfall from {start} USDT to a net P/L of {end} USDT',
+    disciplineTitle: 'As planned vs off plan',
+    disciplineHint:
+      'Off plan: no stop loss, a widened stop, a late entry or a manual close.',
+    disciplineRate: '{kept} of {total} trades kept as planned',
+    disciplineAsPlanned: 'As planned',
+    disciplineOffPlan: 'Off plan',
+    disciplineBreach: 'How the plan was left',
+    disciplineTrades: 'Trades',
+    disciplineWinRate: 'Win rate',
+    disciplineExpectancy: 'Expectancy (R)',
+    disciplineNet: 'Net P/L',
+    breachNO_STOP_LOSS: 'No stop loss',
+    breachSTOP_WIDENED: 'Stop loss widened',
+    breachLATE_ENTRY: 'Late entry',
+    breachMANUAL_CLOSE: 'Closed by hand',
+    insightsLockTitle: 'Where the money went and as planned vs off plan',
+    detailsToggle: 'All metrics',
   },
   journal: {
     title: 'Trading journal',

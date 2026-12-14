@@ -781,6 +781,81 @@ export interface PerformanceBreakdownRow {
   profitFactor: Decimal | null;
   averageRealizedR: Decimal | null;
 }
+/** A way a closed trade left its plan (D-169). */
+export type PerformanceBreach =
+  'NO_STOP_LOSS' | 'STOP_WIDENED' | 'LATE_ENTRY' | 'MANUAL_CLOSE';
+export type PerformanceLessonCode = PerformanceBreach | 'LOSS_BEYOND_STOP';
+/** What a lesson is compared with: the trades as planned, or 0R. */
+export type InsightBaseline = 'AS_PLANNED' | 'BREAKEVEN';
+/** Whether the Trader has an edge, and whether the sample can tell. */
+export interface InsightVerdict {
+  trades: number;
+  tradesWithR: number;
+  minTrades: number;
+  enoughTrades: boolean;
+  /** 0 to 1. */
+  winRate: Decimal | null;
+  averageWinR: Decimal | null;
+  /** Negative. */
+  averageLossR: Decimal | null;
+  expectancyR: Decimal | null;
+  totalNetPnl: Decimal | null;
+}
+/** One measured leak; amount and R are 0 or more. */
+export interface InsightLeak {
+  trades: number;
+  amount: Decimal;
+  r: Decimal;
+}
+/** The waterfall: the net P/L and what leaked out of the plans' result. */
+export interface InsightLeaks {
+  netPnl: Decimal;
+  lateEntry: InsightLeak;
+  lossBeyondStop: InsightLeak;
+  givebackBeforeManualClose: InsightLeak;
+  /** 0 or more. */
+  fees: Decimal;
+  /** Signed: + received. */
+  funding: Decimal;
+}
+export interface InsightGroup {
+  trades: number;
+  wins: number;
+  losses: number;
+  winRate: Decimal | null;
+  netPnl: Decimal;
+  tradesWithR: number;
+  expectancyR: Decimal | null;
+}
+export interface InsightDiscipline {
+  asPlanned: InsightGroup;
+  offPlan: InsightGroup;
+  breaches: readonly { breach: PerformanceBreach; figures: InsightGroup }[];
+}
+/** A lesson; the screen words it from the code and the figures. */
+export interface InsightLesson {
+  code: PerformanceLessonCode;
+  trades: number;
+  expectancyR: Decimal | null;
+  baseline: InsightBaseline | null;
+  baselineR: Decimal | null;
+  impactR: Decimal | null;
+  /** Above 0. */
+  impactAmount: Decimal;
+}
+/** `GET /journal/performance/insights`; leaks and discipline null on FREE. */
+export interface PerformanceInsights {
+  from: string | null;
+  to: string | null;
+  verdict: InsightVerdict;
+  leaks: InsightLeaks | null;
+  discipline: InsightDiscipline | null;
+  /** The costliest first; FREE gets the first only. */
+  lessons: readonly InsightLesson[];
+  lessonMinTrades: number;
+  /** Lessons the plan leaves out. */
+  lessonsHidden: number;
+}
 /** One day with an exit of `GET /journal/performance/equity-curve`. */
 export interface EquityPoint {
   day: string;

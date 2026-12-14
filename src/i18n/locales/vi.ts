@@ -1806,6 +1806,84 @@ export const vi: PartialCopy = {
     columnProfitFactor: 'Hệ số LN',
     columnAverageR: 'R TB',
     viewPlans: 'Xem các gói',
+    insightsLabel: 'Hiệu suất của bạn nói lên điều gì',
+    verdictTitle: 'Bạn có lợi thế không?',
+    verdictExpectancy: 'Kỳ vọng mỗi lệnh',
+    verdictSentence:
+      'Bạn thắng {winRate} số lệnh; lệnh thắng trung bình {winR}R, lệnh thua {lossR}R, nên trung bình mỗi lệnh mang về {expectancy}R.',
+    verdictMeaningPositive:
+      'Dương: về lâu dài, cách giao dịch của bạn có lãi trên mỗi đơn vị rủi ro bỏ ra.',
+    verdictMeaningNegative:
+      'Âm: về lâu dài, cách giao dịch của bạn đang lỗ; hãy sửa thói quen tốn kém nhất ở bên dưới trước.',
+    verdictMeaningZero: 'Gần 0: các lệnh của bạn đang xấp xỉ hoà vốn.',
+    verdictNoR:
+      'Chưa có lệnh nào đặt SL nên chưa tính được R để đánh giá lợi thế.',
+    verdictRMeaning: '1R là số tiền bạn chấp nhận mất ở mỗi lệnh theo plan.',
+    verdictEnough: 'Đủ mẫu: {trades} lệnh',
+    verdictNotEnough: 'Chưa đủ để kết luận: {trades}/{min} lệnh',
+    verdictNet: 'Lãi/lỗ ròng {value}',
+    lessonsTitle: 'Nên sửa gì trước',
+    lessonsHint:
+      'Những thói quen đã làm bạn mất tiền, tốn kém nhất ở trên cùng.',
+    lessonsEmpty:
+      'Chưa có bài học: một thói quen chỉ được nêu khi xuất hiện ở ít nhất {min} lệnh và làm bạn mất tiền.',
+    lessonsHidden: 'Còn {count} bài học nữa với gói PRO',
+    lessonCost: 'Thiệt hại {amount} USDT',
+    lessonCostR: 'Thiệt hại {amount} USDT ({r}R)',
+    lessonBaselineAsPlanned: 'so với {r}R của các lệnh đúng plan',
+    lessonBaselineBreakeven:
+      'so với hoà vốn (chưa đủ lệnh đúng plan để so sánh)',
+    lessonSTOP_WIDENED:
+      '{trades} lệnh nới SL có kết quả trung bình {r}R, {baseline}.',
+    lessonLATE_ENTRY:
+      '{trades} lệnh vào trễ có kết quả trung bình {r}R, {baseline}.',
+    lessonMANUAL_CLOSE:
+      '{trades} lệnh đóng tay có kết quả trung bình {r}R, {baseline}.',
+    lessonNO_STOP_LOSS: '{trades} lệnh không đặt SL, tổng cộng đã lỗ.',
+    lessonLOSS_BEYOND_STOP:
+      '{trades} lệnh thua lỗ nhiều hơn mức rủi ro đã định.',
+    ruleSTOP_WIDENED:
+      'Quy tắc nên thử: không dời SL ra xa sau khi đã vào lệnh.',
+    ruleLATE_ENTRY:
+      'Quy tắc nên thử: chỉ vào lệnh khi giá còn gần entry của plan; giá đã chạy xa thì bỏ qua.',
+    ruleMANUAL_CLOSE:
+      'Quy tắc nên thử: để SL/TP tự làm việc; chỉ đóng tay khi điều kiện vô hiệu của plan xảy ra.',
+    ruleNO_STOP_LOSS: 'Quy tắc nên thử: luôn đặt SL trước khi vào lệnh.',
+    ruleLOSS_BEYOND_STOP:
+      'Quy tắc nên thử: kiểm tra đòn bẩy, trượt giá và việc dời SL để mỗi khoản lỗ không vượt 1R.',
+    leaksTitle: 'Tiền đã đi đâu?',
+    leaksHint:
+      'Từ kết quả mà các plan cho phép đến lãi/lỗ ròng thực tế; mỗi bước đều đo trên lệnh thật của bạn.',
+    leaksStart: 'Kết quả nếu không thất thoát',
+    leaksLateEntry: 'Vào lệnh trễ',
+    leaksLateEntryHint: 'Khớp ở giá xấu hơn giá plan',
+    leaksBeyondStop: 'Lỗ vượt SL',
+    leaksBeyondStopHint: 'Nới SL, trượt giá hoặc bị thanh lý',
+    leaksGiveback: 'Lợi nhuận trả lại trước khi đóng tay',
+    leaksGivebackHint: 'Lãi tạm tính cao nhất trừ đi mức bạn đã đóng',
+    leaksFees: 'Phí giao dịch',
+    leaksFunding: 'Funding',
+    leaksFundingHint: '+ nhận, − trả',
+    leaksEnd: 'Lãi/lỗ ròng',
+    leaksTrades: '{count} lệnh · {r}R',
+    leaksChart: 'Thác nước từ {start} USDT đến lãi/lỗ ròng {end} USDT',
+    disciplineTitle: 'Đúng plan và không đúng plan',
+    disciplineHint:
+      'Không đúng plan: không đặt SL, nới SL, vào lệnh trễ hoặc đóng tay.',
+    disciplineRate: '{kept}/{total} lệnh giữ đúng plan',
+    disciplineAsPlanned: 'Đúng plan',
+    disciplineOffPlan: 'Không đúng plan',
+    disciplineBreach: 'Cách rời khỏi plan',
+    disciplineTrades: 'Số lệnh',
+    disciplineWinRate: 'Tỷ lệ thắng',
+    disciplineExpectancy: 'Kỳ vọng (R)',
+    disciplineNet: 'Lãi/lỗ ròng',
+    breachNO_STOP_LOSS: 'Không đặt SL',
+    breachSTOP_WIDENED: 'Nới SL',
+    breachLATE_ENTRY: 'Vào lệnh trễ',
+    breachMANUAL_CLOSE: 'Đóng tay',
+    insightsLockTitle: 'Tiền đã đi đâu và đúng plan so với không đúng plan',
+    detailsToggle: 'Tất cả chỉ số',
   },
   journal: {
     title: 'Nhật ký giao dịch',

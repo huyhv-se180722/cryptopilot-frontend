@@ -44,3 +44,13 @@ export function useEquityCurve(filter: PerformanceFilter, enabled: boolean) {
     placeholderData: keepPreviousData,
   });
 }
+
+/** Every plan reads it; the server trims it for FREE (D-169). */
+export function usePerformanceInsights(filter: PerformanceFilter) {
+  const { performance } = useServices();
+  return useQuery({
+    queryKey: [...KEY, 'insights', filter],
+    queryFn: ({ signal }) => performance.insights(filter, signal),
+    placeholderData: keepPreviousData,
+  });
+}
