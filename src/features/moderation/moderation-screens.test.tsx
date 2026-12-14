@@ -391,6 +391,33 @@ describe('reported comments tab (D-125, TC_MOD_016)', () => {
     expect(await screen.findByText('No reported comments')).toBeTruthy();
   });
 
+  it('keeps a comment it hid restorable, as the decision promises', async () => {
+    const restored: string[] = [];
+    const { moderation } = withComment({
+      restoreComment: async (id) => {
+        restored.push(id);
+        return { ...comment, status: 'PUBLISHED' };
+      },
+    });
+    const user = await openTab(moderation);
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Review the comment of Rude member',
+      }),
+    );
+    await user.click(
+      await screen.findByRole('button', { name: /Hide comment/ }),
+    );
+    // The case is decided and gone from the queue: the dialog stays on it.
+    expect(await screen.findByText('The comment is hidden.')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Restore comment' }));
+    expect(await screen.findByText('Comment shown again.')).toBeTruthy();
+    expect(restored).toEqual(['c1']);
+    await waitFor(() =>
+      expect(screen.queryByText('The comment is hidden.')).toBeNull(),
+    );
+  });
+
   it('asks before removing a comment', async () => {
     const { moderation, decided } = withComment();
     const user = await openTab(moderation);

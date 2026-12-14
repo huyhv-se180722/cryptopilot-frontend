@@ -2842,7 +2842,11 @@ export const en = {
       WARN_USER: 'Warn author',
       WARN_USERHint: 'The comment stays; the author is notified.',
       HIDE_COMMENT: 'Hide comment',
-      HIDE_COMMENTHint: 'Hidden from every reader. It can be restored.',
+      HIDE_COMMENTHint:
+        'Hidden from every reader. Restore it right after, before closing this window.',
+      hiddenNow: 'The comment is hidden.',
+      hiddenNowHint:
+        'Its reports are resolved and it has left the queue. Restore it now if it was hidden by mistake: once this window is closed, it can no longer be restored from here.',
       REMOVE_COMMENT: 'Remove comment',
       REMOVE_COMMENTHint: 'Deleted for everyone but administrators.',
       BAN_USER: 'Ban author',

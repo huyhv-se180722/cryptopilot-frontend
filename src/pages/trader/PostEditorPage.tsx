@@ -218,6 +218,18 @@ function Editor({ post, share }: { post?: PostDetail; share?: PlanShare }) {
   const navigate = useNavigate();
   const { show } = useToast();
   const save = useSavePost(post?.id);
+  /**
+   * The plan still attached. Removing it keeps the editor, and so all that
+   * was written: navigating to /community/new would mount another editor
+   * and lose it.
+   */
+  const [attached, setAttached] = useState(share ?? null);
+  const removePlan = () => {
+    setAttached(null);
+    // The address follows without a navigation (which would remount the
+    // editor): a reload then opens a plain new post.
+    window.history.replaceState(window.history.state, '', '/community/new');
+  };
   // Unknown entitlements leave the choice to the backend (MSG29).
   const videoAllowed = useFeature('VIDEO_POST') !== 'locked';
   const spot = useMarketPairs('spot');
@@ -246,15 +258,15 @@ function Editor({ post, share }: { post?: PostDetail; share?: PlanShare }) {
   ].slice(0, 5);
   const back = post
     ? postPath(post.id)
-    : share
-      ? `/plans/${share.plan.id}`
+    : attached
+      ? `/plans/${attached.plan.id}`
       : '/community';
   // Written once, when the editor opens on the plan.
   const [shared] = useState(() => (share ? planDraft(copy, share) : null));
 
   async function submit(draft: PostDraft) {
     const result = await save.run(
-      share ? { ...draft, planId: share.plan.id } : draft,
+      attached ? { ...draft, planId: attached.plan.id } : draft,
     );
     if (result.status === 'success') {
       show({
@@ -274,19 +286,14 @@ function Editor({ post, share }: { post?: PostDetail; share?: PlanShare }) {
         className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-muted no-underline hover:text-fg-2"
       >
         <ArrowLeft size={13} aria-hidden="true" />
-        {post ? post.title : share ? copy.plan.backToPlan : c.backToFeed}
+        {post ? post.title : attached ? copy.plan.backToPlan : c.backToFeed}
       </Link>
       <PageHeader
         title={post ? c.form.editTitle : c.form.newTitle}
         description={c.form.subtitle}
       />
       <Card padding="lg">
-        {share && (
-          <AttachedPlan
-            share={share}
-            onRemove={() => navigate('/community/new', { replace: true })}
-          />
-        )}
+        {attached && <AttachedPlan share={attached} onRemove={removePlan} />}
         <PostForm
           {...(post
             ? { post }

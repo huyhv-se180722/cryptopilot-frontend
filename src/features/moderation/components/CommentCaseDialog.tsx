@@ -63,6 +63,9 @@ const CONFIRMED: readonly CommentModerationAction[] = [
  * now, each open report with the text the comment had when reported, an
  * optional note for the audit log (BR-57) and one decision for all
  * reports. A hidden comment can be restored unless its author is banned.
+ * Once a comment is hidden its reports are decided and it leaves the queue,
+ * and no list holds hidden comments: the dialog stays open on it, with
+ * Restore, until the Admin closes it.
  */
 export function CommentCaseDialog({
   commentId,
@@ -107,6 +110,9 @@ function CaseBody({
   const [confirming, setConfirming] = useState<CommentModerationAction | null>(
     null,
   );
+  /** Set once this dialog hid the comment: it stays open to restore it. */
+  const [hidden, setHidden] = useState(false);
+  const busy = decision.pending || restore.pending;
   const noteId = useId();
   const tooLong = note.trim().length > NOTE_MAX;
 
@@ -126,7 +132,9 @@ function CaseBody({
           ? t.doneBanBefore
           : t[`done${action}`];
       show({ tone: 'success', message: done });
-      onClose();
+      if (action === 'HIDE_COMMENT' && result.data.commentStatus === 'HIDDEN')
+        setHidden(true);
+      else onClose();
       return;
     }
     if (result.status !== 'error') return;
@@ -144,7 +152,9 @@ function CaseBody({
     const result = await restore.run(commentId);
     if (result.status === 'success') {
       show({ tone: 'success', message: t.restored });
-      void opened.refetch();
+      // The case was decided when the comment was hidden: nothing to read.
+      if (hidden) onClose();
+      else void opened.refetch();
     } else if (result.status === 'error')
       setNotice(
         problemOf(result.error)?.code === 'AUTHOR_BANNED'
@@ -153,6 +163,29 @@ function CaseBody({
       );
   }
 
+  if (hidden)
+    return (
+      <div className="grid gap-4">
+        {notice && <Alert tone="danger" title={notice} />}
+        <div className="rounded-lg border border-warning-line bg-warning-soft px-4 py-3">
+          <p className="text-sm font-semibold text-fg">{t.hiddenNow}</p>
+          <p className="mt-1 text-xs text-fg-2">{t.hiddenNowHint}</p>
+        </div>
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" disabled={busy} onClick={onClose}>
+            {copy.common.close}
+          </Button>
+          <Button
+            variant="primary"
+            disabled={busy}
+            onClick={() => void restoreComment()}
+          >
+            <RotateCcw size={12} aria-hidden="true" />
+            {t.restore}
+          </Button>
+        </div>
+      </div>
+    );
   if (opened.isPending)
     return (
       <div className="grid gap-3">
@@ -173,7 +206,6 @@ function CaseBody({
   }
 
   const comment = opened.data.comment;
-  const busy = decision.pending || restore.pending;
   const authorName = comment.author.displayName ?? copy.community.noName;
   return (
     <div className="grid gap-5">

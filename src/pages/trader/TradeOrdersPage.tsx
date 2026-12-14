@@ -24,10 +24,8 @@ import {
   useOrderHistory,
   usePaperActions,
 } from '../../features/paper-trading/hooks/use-paper-orders';
-import {
-  periodStart,
-  type Period,
-} from '../../features/paper-trading/model/period';
+import { usePeriodStart } from '../../features/paper-trading/hooks/use-period-start';
+import type { Period } from '../../features/paper-trading/model/period';
 import { paperErrorText } from '../../features/paper-trading/model/paper-errors';
 import { useToast } from '../../hooks/use-toast';
 import type {
@@ -114,7 +112,7 @@ function SpotOrders() {
   const { orderColumns, fillColumns } = usePaperColumns(pairs.data ?? []);
   const { cancel, cancelAll, exportHistory } = usePaperActions();
   const toast = useToast();
-  const from = periodStart(period);
+  const from = usePeriodStart(period);
   const filter = {
     pairId: pairId || null,
     ...(status ? { status } : {}),

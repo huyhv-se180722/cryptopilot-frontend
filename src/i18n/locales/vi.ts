@@ -2835,7 +2835,11 @@ export const vi: PartialCopy = {
       WARN_USER: 'Cảnh cáo tác giả',
       WARN_USERHint: 'Bình luận được giữ lại; tác giả nhận được thông báo.',
       HIDE_COMMENT: 'Ẩn bình luận',
-      HIDE_COMMENTHint: 'Ẩn với mọi người đọc. Có thể khôi phục.',
+      HIDE_COMMENTHint:
+        'Ẩn với mọi người đọc. Khôi phục được ngay sau khi ẩn, trước khi đóng cửa sổ này.',
+      hiddenNow: 'Bình luận đã bị ẩn.',
+      hiddenNowHint:
+        'Các báo cáo đã được xử lý và bình luận đã rời hàng chờ. Nếu ẩn nhầm, hãy khôi phục ngay: sau khi đóng cửa sổ này sẽ không khôi phục được từ đây nữa.',
       REMOVE_COMMENT: 'Gỡ bình luận',
       REMOVE_COMMENTHint: 'Bị xóa với mọi người trừ quản trị viên.',
       BAN_USER: 'Cấm tác giả',

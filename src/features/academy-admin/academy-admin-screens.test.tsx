@@ -2,6 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Link } from 'react-router-dom';
 import { AdminAcademyEditorPage } from '../../pages/admin/AdminAcademyEditorPage';
 import { AdminAcademyPage } from '../../pages/admin/AdminAcademyPage';
 import {
@@ -280,6 +281,42 @@ describe('Academy console (T-114)', () => {
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Reload lesson' })).toBeTruthy();
     expect(versions).toEqual([3]);
+  });
+
+  it('opens a lesson again on its version now, not a stale copy', async () => {
+    const user = userEvent.setup();
+    let version = 3;
+    const sent: number[] = [];
+    await renderRoutes(
+      [
+        page('/admin/academy', <Link to="/admin/academy/a2">edit again</Link>),
+        page('/admin/academy/:articleId', <AdminAcademyEditorPage />),
+      ],
+      '/admin/academy/a2',
+      signedIn,
+      {
+        academyAdmin: service({
+          article: async () => ({ ...lesson, version }),
+          update: async (_id, _d, base) => {
+            sent.push(base);
+            if (base !== version) throw problem(409, 'ACADEMY_EDIT_CONFLICT');
+            version += 1;
+            return { ...lesson, version };
+          },
+        }),
+      },
+    );
+    await screen.findByLabelText('Title');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    // Published or hidden from the list meanwhile: a new version.
+    version = 4;
+    await user.click(await screen.findByRole('link', { name: 'edit again' }));
+    await user.type(await screen.findByLabelText('Title'), ' edited');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(
+      await screen.findByRole('link', { name: 'edit again' }),
+    ).toBeTruthy();
+    expect(sent).toEqual([4]);
   });
 
   it('uploads a cover, previews it and sends its address with the lesson', async () => {
