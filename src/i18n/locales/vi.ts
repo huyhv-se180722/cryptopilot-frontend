@@ -88,6 +88,8 @@ export const vi: PartialCopy = {
       'Không thể chia sẻ plan này: plan nháp không được chia sẻ và mỗi plan chỉ được chia sẻ trong một bài viết.',
     MSG65:
       'Gói {plan} của bạn được cấp mà không qua thanh toán nên không có kỳ gói để tính số lần đặt lại ví demo.',
+    MSG67:
+      'CryptoPilot chưa hỗ trợ cặp này: ký hiệu của cặp hoặc của coin có ký tự ngoài chữ Latin và chữ số.',
     MSG58:
       'Cặp này đang được dùng trên tài khoản demo: hãy đóng vị thế hoặc lệnh đang mở, hoặc kết thúc plan khác trên cặp này, rồi kích hoạt lại.',
     MSG56:

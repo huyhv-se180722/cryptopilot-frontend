@@ -181,6 +181,11 @@ describe('errorText', () => {
       'This account status change is not allowed.',
     );
   });
+  it('shows MSG67 for a pair whose symbol the system cannot store', () => {
+    expect(messageText(copy, 'MSG67')).toBe(
+      'CryptoPilot does not support this pair yet: its symbol or coin uses characters other than Latin letters and digits.',
+    );
+  });
   it('fills MSG63 from the market, state and since of the body', () => {
     const since = '2026-11-19T07:32:05Z';
     expect(
