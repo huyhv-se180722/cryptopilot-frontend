@@ -150,6 +150,20 @@ function insights(
     lessons: [],
     lessonMinTrades: 5,
     lessonsHidden: 0,
+    previous: null,
+    afterLoss: full
+      ? {
+          windowMinutes: 60,
+          soonAfterLoss: none,
+          otherTrades: all,
+          averageRiskAfterLoss: null,
+          averageRiskOtherwise: null,
+          riskRatio: null,
+        }
+      : null,
+    edges: full
+      ? { setupScore: [], direction: [], timeframe: [], hour: [] }
+      : null,
   };
 }
 

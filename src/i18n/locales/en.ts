@@ -1776,6 +1776,46 @@ export const en = {
     breachSTOP_WIDENED: 'Stop loss widened',
     breachLATE_ENTRY: 'Late entry',
     breachMANUAL_CLOSE: 'Closed by hand',
+    lessonAFTER_LOSS:
+      '{trades} trades entered soon after a loss averaged {r}R, {baseline}.',
+    ruleAFTER_LOSS:
+      'Rule to try: after a losing trade, step away and check the next plan before entering again.',
+    lessonTrades: 'View these trades',
+    lessonNames: {
+      NO_STOP_LOSS: 'No stop loss',
+      STOP_WIDENED: 'Stop loss widened',
+      LATE_ENTRY: 'Late entry',
+      MANUAL_CLOSE: 'Closed by hand',
+      LOSS_BEYOND_STOP: 'Loss beyond the stop',
+      AFTER_LOSS: 'Soon after a loss',
+    },
+    verdictPrevious:
+      'Previous period ({from} – {to}): {r}R over {trades} trades',
+    verdictPreviousNoR: 'Previous period ({from} – {to}): no trade with R',
+    verdictBetter: 'better',
+    verdictWorse: 'worse',
+    afterLossTitle: 'After a loss',
+    afterLossHint:
+      'Trades entered within {minutes} minutes after one of your losing trades closed, against your other trades.',
+    afterLossSoon: 'Soon after a loss',
+    afterLossOther: 'Other trades',
+    afterLossRisk:
+      'Average risk {after} USDT after a loss against {other} USDT otherwise ({ratio}×).',
+    afterLossRiskNone: 'Not enough trades with a risk to compare.',
+    edgesTitle: 'Where is your edge?',
+    edgesHint:
+      'Your trades split four ways. A group with fewer than {min} trades is too small to read.',
+    edgesTabsLabel: 'Split the trades by',
+    edgesSetupScore: 'Setup score',
+    edgesDirection: 'Direction',
+    edgesTimeframe: 'Timeframe',
+    edgesHour: 'Entry hour (UTC+7)',
+    edgesGroup: 'Group',
+    edgesFew: 'few trades',
+    edgesEmpty:
+      'No trade has this value: manual trades have no setup score or timeframe.',
+    edgesLONG: 'Long',
+    edgesSHORT: 'Short',
     insightsLockTitle: 'Where the money went and as planned vs off plan',
     detailsToggle: 'All metrics',
     reviewTitle: 'AI review',
@@ -1803,6 +1843,9 @@ export const en = {
     resultAll: 'All results',
     tableCaption: 'Your trades',
     columnPair: 'Pair',
+    lessonFilter:
+      'Trades of the lesson "{lesson}", the period read on the exit day as on the Performance page.',
+    lessonFilterClear: 'Show every trade',
     columnMarket: 'Market',
     columnDirection: 'Direction',
     columnEntry: 'Entry',

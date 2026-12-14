@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { EquityPoint, JournalTrade } from '../../../types/domain';
 import { addDays, businessDay, isDay } from '../../../utils/business-day';
 import { equityCurve } from './equity-curve';
+import { lessonTradesPath } from './journal-view';
 import { readView, viewFilter, viewParams } from './performance-view';
 import { tradeResult } from './trade-result';
 
@@ -137,5 +138,28 @@ describe('trade result (BR-42)', () => {
   });
   it('gives an open trade no result', () => {
     expect(tradeResult(closed(null, 'OPEN'))).toBeNull();
+  });
+});
+
+describe('the trades of a lesson (D-172)', () => {
+  it('turns a Performance filter into the journal address, its last day shown', () => {
+    expect(
+      lessonTradesPath(
+        {
+          from: '2026-11-01',
+          to: '2026-12-01',
+          market: 'futures',
+          source: 'SIMULATED',
+          pairId: 'p-1',
+          strategyId: 's-1',
+        },
+        'LATE_ENTRY',
+      ),
+    ).toBe(
+      '/journal?lesson=LATE_ENTRY&source=SIMULATED&market=futures&pair=p-1&strategy=s-1&from=2026-11-01&to=2026-11-30',
+    );
+    expect(lessonTradesPath({ source: 'ALL' }, 'NO_STOP_LOSS')).toBe(
+      '/journal?lesson=NO_STOP_LOSS',
+    );
   });
 });
