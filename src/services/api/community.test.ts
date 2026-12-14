@@ -415,6 +415,65 @@ describe('HTTP community adapter', () => {
     });
   });
 
+  it('D-165: asks only the posts sharing a plan for a member Plans tab', async () => {
+    const { community, calls } = setup({
+      items: [],
+      page: 1,
+      pageSize: 10,
+      total: 0,
+    });
+    await community.feed({
+      tab: 'LATEST',
+      author: 'm1',
+      withPlan: true,
+      page: 1,
+      pageSize: 10,
+    });
+    expect(calls[0]?.url.searchParams.get('withPlan')).toBe('true');
+    expect(calls[0]?.url.searchParams.get('author')).toBe('m1');
+  });
+
+  it('D-171: reads a member record of shared plans', async () => {
+    const { community, calls } = setup({
+      shared: 3,
+      waiting: 0,
+      open: 1,
+      closed: 2,
+      takeProfit: 1,
+      stopLoss: 1,
+      otherCloses: 0,
+      notFilled: 0,
+      closedWithR: 2,
+      averageRealizedR: '0.50',
+      sharedAfterClose: 1,
+    });
+    expect(await community.planRecord('m1')).toMatchObject({
+      shared: 3,
+      averageRealizedR: '0.50',
+      sharedAfterClose: 1,
+    });
+    expect(calls[0]?.url.pathname).toBe(
+      '/api/v1/community/members/m1/plan-record',
+    );
+  });
+
+  it('D-171: refuses a record with a negative count', async () => {
+    const { community } = setup({
+      shared: -1,
+      waiting: 0,
+      open: 0,
+      closed: 0,
+      takeProfit: 0,
+      stopLoss: 0,
+      otherCloses: 0,
+      notFilled: 0,
+      closedWithR: 0,
+      averageRealizedR: null,
+      sharedAfterClose: 0,
+    });
+    await expect(community.planRecord('m1')).rejects.toThrow();
+  });
+
   it('likes and saves posts and likes comments as toggles (BR-45)', async () => {
     const { community, calls } = setup({ active: true, count: 5 });
     await community.react({ kind: 'post', id: 'p1', action: 'save' }, true);

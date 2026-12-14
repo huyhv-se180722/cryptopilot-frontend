@@ -1,4 +1,4 @@
-import { CircleDot, Info, Sparkles } from 'lucide-react';
+import { CircleDot, ClipboardList, Info, Sparkles } from 'lucide-react';
 import { CoinLogo } from '../../../../components/ui/CoinLogo';
 import { Skeleton } from '../../../../components/ui/Skeleton';
 import { useCopy } from '../../../../hooks/use-copy';
@@ -6,7 +6,9 @@ import { formatCopy } from '../../../../i18n/copy';
 import type { MemberProfile, TokenMention } from '../../../../types/domain';
 import { classNames } from '../../../../utils/class-names';
 import { formatPrice, toFixedDecimal } from '../../../../utils/decimal-format';
-import { useTokenMentions } from '../../hooks/use-community';
+import { usePlanRecord, useTokenMentions } from '../../hooks/use-community';
+import { planRatio } from '../../../trading-plan/components/plan-format';
+import { withSign } from '../../../../utils/decimal-sign';
 import { useCoinPrices } from '../coin-prices';
 import { Stance } from '../CommunityAside';
 import { formatScore } from '../post-format';
@@ -54,6 +56,122 @@ export function SocialInsightsCard({ profile }: { profile: MemberProfile }) {
         ))}
       </dl>
     </section>
+  );
+}
+
+/**
+ * The record of the plans the member shared (D-165, D-171): only those
+ * shared before their trade closed count, so a result known when shared
+ * cannot dress it up; those are only mentioned apart. Counts and R, never
+ * an amount: the plans not shared stay private.
+ */
+export function SharedPlanRecordCard({ memberId }: { memberId: string }) {
+  const m = useCopy().community.member;
+  const record = usePlanRecord(memberId);
+  const data = record.data;
+  return (
+    <section className={panel} aria-labelledby="member-plan-record">
+      <h2
+        id="member-plan-record"
+        className="flex items-center gap-1.5 px-4 pt-4 text-sm font-semibold text-fg"
+      >
+        <ClipboardList size={14} aria-hidden="true" className="text-primary" />
+        {m.planRecordTitle}
+        <span title={m.planRecordHint} className="text-muted-x">
+          <Info size={12} aria-label={m.planRecordHint} />
+        </span>
+      </h2>
+      {record.isPending ? (
+        <div className="px-4 py-3">
+          <Skeleton className="h-16 w-full" />
+        </div>
+      ) : !data ? (
+        <p className="px-4 py-4 text-xs text-muted-dim">{m.planRecordError}</p>
+      ) : data.shared === 0 ? (
+        <p className="px-4 py-4 text-xs text-muted-dim">
+          {m.planRecordEmpty}
+          {data.sharedAfterClose > 0 &&
+            ' ' +
+              formatCopy(m.planRecordAfterClose, {
+                n: data.sharedAfterClose,
+              })}
+        </p>
+      ) : (
+        <div className="px-4 pt-3 pb-4">
+          <p className="text-xs text-muted">
+            {formatCopy(m.planRecordShared, { n: data.shared })}
+          </p>
+          <dl className="mt-2 grid grid-cols-3 gap-2">
+            <RecordFigure
+              label={m.planRecordTakeProfit}
+              value={String(data.takeProfit)}
+              tone="text-positive"
+            />
+            <RecordFigure
+              label={m.planRecordStopLoss}
+              value={String(data.stopLoss)}
+              tone="text-negative"
+            />
+            <RecordFigure
+              label={m.planRecordOther}
+              value={String(data.otherCloses)}
+            />
+          </dl>
+          <div className="mt-3 flex items-baseline justify-between border-t border-line pt-3">
+            <span className="text-xs text-muted-x">
+              {formatCopy(m.planRecordAverage, { n: data.closedWithR })}
+            </span>
+            <span
+              className={classNames(
+                'font-mono text-base font-bold',
+                data.averageRealizedR === null
+                  ? 'text-muted'
+                  : data.averageRealizedR.startsWith('-')
+                    ? 'text-negative'
+                    : 'text-positive',
+              )}
+            >
+              {data.averageRealizedR === null
+                ? '—'
+                : withSign(planRatio(data.averageRealizedR)) + 'R'}
+            </span>
+          </div>
+          <p className="mt-2 text-xs text-muted-x">
+            {formatCopy(m.planRecordInProgress, {
+              open: data.open,
+              waiting: data.waiting,
+              notFilled: data.notFilled,
+            })}
+          </p>
+          {data.sharedAfterClose > 0 && (
+            <p className="mt-1 text-xs text-muted-x">
+              {formatCopy(m.planRecordAfterClose, {
+                n: data.sharedAfterClose,
+              })}
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function RecordFigure({
+  label,
+  value,
+  tone = 'text-fg',
+}: {
+  label: string;
+  value: string;
+  tone?: string;
+}) {
+  return (
+    <div className="min-w-0">
+      <dt className="truncate text-xs text-muted-x">{label}</dt>
+      <dd className={classNames('mt-0.5 font-mono text-base font-bold', tone)}>
+        {value}
+      </dd>
+    </div>
   );
 }
 

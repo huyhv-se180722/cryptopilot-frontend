@@ -596,7 +596,10 @@ export function createDevelopmentCommunity(
         refuse(400, 'VALIDATION_FAILED', 'MSG01', { q: 'MSG15' });
       const me = who?.session ?? null;
       const key = who?.key ?? null;
-      const found = feedPosts({ ...q, ...(text ? { q: text } : {}) }, key, me);
+      // The development posts share no plan (D-165).
+      const found = q.withPlan
+        ? []
+        : feedPosts({ ...q, ...(text ? { q: text } : {}) }, key, me);
       const result = page(found, q.page, q.pageSize);
       return { ...result, items: result.items.map((p) => summary(p, key, me)) };
     },
@@ -842,6 +845,22 @@ export function createDevelopmentCommunity(
             .length,
           theirs,
         ),
+      };
+    },
+    async planRecord(_memberId, signal) {
+      await pause(signal);
+      return {
+        shared: 0,
+        waiting: 0,
+        open: 0,
+        closed: 0,
+        takeProfit: 0,
+        stopLoss: 0,
+        otherCloses: 0,
+        notFilled: 0,
+        closedWithR: 0,
+        averageRealizedR: null,
+        sharedAfterClose: 0,
       };
     },
     async tokenMentions(memberId, limit, signal) {

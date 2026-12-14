@@ -24,6 +24,7 @@ import type {
   SharedPlan,
   SharedPlanOutcome,
   SharedPlanState,
+  SharedPlanRecord,
   SharedWhen,
   TokenMention,
 } from '../../types/domain';
@@ -496,4 +497,30 @@ export function decodeCoinSentiment(body: unknown): CoinSentiment[] {
       bearish: integer(value.bearish, 'bearish'),
     };
   });
+}
+
+/** `GET /community/members/{id}/plan-record` (T-156, D-171). */
+export function decodeSharedPlanRecord(body: unknown): SharedPlanRecord {
+  const value = record(body, 'planRecord');
+  const count = (field: string) => {
+    const n = integer(value[field], field);
+    if (n < 0) throw new Error(field + ' must not be negative');
+    return n;
+  };
+  return {
+    shared: count('shared'),
+    waiting: count('waiting'),
+    open: count('open'),
+    closed: count('closed'),
+    takeProfit: count('takeProfit'),
+    stopLoss: count('stopLoss'),
+    otherCloses: count('otherCloses'),
+    notFilled: count('notFilled'),
+    closedWithR: count('closedWithR'),
+    averageRealizedR: nullableDecimal(
+      value.averageRealizedR,
+      'averageRealizedR',
+    ),
+    sharedAfterClose: count('sharedAfterClose'),
+  };
 }

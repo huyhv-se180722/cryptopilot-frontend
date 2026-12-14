@@ -11,6 +11,7 @@ import {
   type MemberTab,
 } from '../../features/community/components/member/member-tabs';
 import {
+  SharedPlanRecordCard,
   SocialInsightsCard,
   TokenMentionsCard,
 } from '../../features/community/components/member/MemberInsights';
@@ -24,9 +25,10 @@ import { errorText } from '../../i18n/messages';
 /**
  * A member's page, as on CoinMarketCap Community (D-99): on the left the
  * member's card (banner, avatar, introduction, link, follows), Social
- * Insights and Token Mentions; in the middle All Posts with the Posts,
- * Comments and Reactions tabs; on the right the pinned posts and Other
- * Influencers. Nothing of their trading is shown. Guests read it; "My
+ * Insights, the record of their shared plans (D-165) and Token Mentions;
+ * in the middle All Posts with the Posts, Plans, Comments and Reactions
+ * tabs; on the right the pinned posts and Other Influencers. Of their
+ * trading only what they shared is shown. Guests read it; "My
  * Page" is the Trader's own, where Edit opens the profile dialog. The tab,
  * page and search live in the URL.
  */
@@ -126,6 +128,7 @@ export function MemberPage() {
             onCopyLink={copyLink}
           />
           <SocialInsightsCard profile={profile} />
+          <SharedPlanRecordCard memberId={profile.userId} />
           <TokenMentionsCard memberId={profile.userId} />
         </>
       }
