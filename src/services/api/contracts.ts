@@ -87,6 +87,8 @@ import type {
   PerformanceBreakdownRow,
   PerformanceFilter,
   PerformanceInsights,
+  PerformanceReview,
+  PerformanceReviewLanguage,
   PerformanceSummary,
   Candle,
   CandleTimeframe,
@@ -567,6 +569,23 @@ export interface PerformanceService {
     filter: PerformanceFilter,
     signal?: AbortSignal,
   ): Promise<PerformanceInsights>;
+  /**
+   * The AI review already written for these filters, language and trades,
+   * or null (D-169 (5)); free. PREMIUM; others get 403 MSG29.
+   */
+  review(
+    filter: PerformanceFilter,
+    language: PerformanceReviewLanguage,
+    signal?: AbortSignal,
+  ): Promise<PerformanceReview | null>;
+  /**
+   * Writes the review for one question of the day's AI quota, or reads it
+   * back free (MSG30 when used up, MSG31 when it failed).
+   */
+  writeReview(
+    filter: PerformanceFilter,
+    language: PerformanceReviewLanguage,
+  ): Promise<PerformanceReview>;
 }
 /** What a reaction is on: a post (like, save) or a comment (like only). */
 export type ReactionTarget =

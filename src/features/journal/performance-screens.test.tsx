@@ -6,6 +6,7 @@ import { PerformancePage } from '../../pages/trader/PerformancePage';
 import { ServiceError } from '../../services/api/errors';
 import type { PerformanceService } from '../../services/api/contracts';
 import type {
+  PerformanceReview,
   InsightGroup,
   PerformanceAdvanced,
   PerformanceInsights,
@@ -46,6 +47,7 @@ const session = (features: readonly string[]): Session => ({
 });
 const FREE = session([]);
 const PRO = session(['ADVANCED_PERFORMANCE']);
+const PREMIUM = session(['ADVANCED_PERFORMANCE', 'AI_PERFORMANCE_CONTEXT']);
 
 const SUMMARY: PerformanceSummary = {
   from: null,
@@ -188,6 +190,37 @@ const FULL_INSIGHTS: PerformanceInsights = {
   lessonsHidden: 0,
 };
 
+const REVIEW: PerformanceReview = {
+  summary: 'Your expectancy is negative, mostly from widened stops.',
+  strengths: [
+    { text: 'You keep a stop on most trades.', evidence: ['TRADES'] },
+  ],
+  weaknesses: [
+    {
+      text: 'Widening the stop cost 24 USDT.',
+      evidence: ['LESSON_STOP_WIDENED_AMOUNT'],
+    },
+  ],
+  actions: [
+    { text: 'Never move a stop further away.', evidence: ['EXPECTANCY_R'] },
+    { text: 'Note why before any change.', evidence: ['TRADES'] },
+    { text: 'Check the expectancy weekly.', evidence: ['EXPECTANCY_R'] },
+  ],
+  disclaimer: 'For information only, not investment advice.',
+  trades: 6,
+  language: 'en',
+  createdAt: '2026-12-14T08:00:00Z',
+  cached: false,
+  quota: {
+    limit: 100,
+    used: 1,
+    remaining: 99,
+    resetsAt: '2026-12-14T17:00:00Z',
+    canAsk: true,
+    performanceContext: true,
+  },
+};
+
 function service(overrides: Partial<PerformanceService> = {}) {
   return {
     summary: vi.fn(async () => SUMMARY),
@@ -201,6 +234,8 @@ function service(overrides: Partial<PerformanceService> = {}) {
       },
     ]),
     insights: vi.fn(async () => INSIGHTS),
+    review: vi.fn(async () => null),
+    writeReview: vi.fn(async () => REVIEW),
     ...overrides,
   } satisfies PerformanceService;
 }
@@ -245,8 +280,10 @@ describe('SCR-23 performance dashboard', () => {
     expect(within(strip).queryByText('Profit factor')).toBeNull();
     expect(within(strip).queryByText('Max drawdown')).toBeNull();
     expect(strip.textContent).toContain('Funding -0.75 (+ received, − paid)');
-    // The insights' second row, the curve, the metrics and the breakdowns.
-    expect(screen.getAllByRole('link', { name: 'View plans' })).toHaveLength(4);
+    // The insights' second row, the AI review, the curve, the metrics and
+    // the breakdowns.
+    expect(screen.getAllByRole('link', { name: 'View plans' })).toHaveLength(5);
+    expect(performance.review).not.toHaveBeenCalled();
     expect(screen.queryByLabelText('Strategy')).toBeNull();
     expect(performance.breakdown).not.toHaveBeenCalled();
     expect(performance.equityCurve).not.toHaveBeenCalled();
@@ -295,7 +332,8 @@ describe('SCR-23 performance dashboard', () => {
     expect(factor.parentElement?.textContent).toBe('Profit factor—');
     const coins = await screen.findByRole('region', { name: 'By coin' });
     expect(await within(coins).findByText('Unassigned')).toBeTruthy();
-    expect(screen.queryByRole('link', { name: 'View plans' })).toBeNull();
+    // Only the AI review is PREMIUM's (D-169 (5)).
+    expect(screen.getAllByRole('link', { name: 'View plans' })).toHaveLength(1);
     // Only the group shown is read (T-139); the strategies also fill the
     // strategy filter.
     const kinds = () =>
@@ -421,6 +459,91 @@ describe('SCR-23 performance dashboard', () => {
       ).toHaveProperty('from'),
     );
   });
+  describe('D-169 AI review', () => {
+    it('lets PREMIUM write a review for one question and shows each point with its figures', async () => {
+      const performance = service({
+        summary: vi.fn(async () => ({ ...SUMMARY, advanced: ADVANCED })),
+        insights: vi.fn(async () => FULL_INSIGHTS),
+      });
+      await open(performance, PREMIUM);
+      const card = await screen.findByRole('region', { name: 'AI review' });
+      expect(
+        await within(card).findByText(
+          'Uses one AI question of today. The same filters and trades are shown again free.',
+        ),
+      ).toBeTruthy();
+      expect(performance.review).toHaveBeenCalledWith(
+        expect.objectContaining({ source: 'SIMULATED' }),
+        'en',
+        expect.anything(),
+      );
+      const user = userEvent.setup();
+      await user.click(
+        await within(card).findByRole('button', { name: 'Write my review' }),
+      );
+      expect(
+        await within(card).findByText(
+          'Your expectancy is negative, mostly from widened stops.',
+        ),
+      ).toBeTruthy();
+      expect(performance.writeReview).toHaveBeenCalledTimes(1);
+      const actions = within(card).getByRole('region', {
+        name: 'For the next two weeks',
+      });
+      expect(within(actions).getAllByRole('listitem')).toHaveLength(3);
+      expect(within(card).getByText('lesson stop widened amount')).toBeTruthy();
+      expect(
+        within(card).getByText('For information only, not investment advice.'),
+      ).toBeTruthy();
+      expect(
+        within(card).getByRole('link', { name: 'Ask the AI more' }),
+      ).toHaveProperty('href', expect.stringContaining('/ai/my-trading'));
+      expect(
+        within(card).queryByRole('button', { name: 'Write my review' }),
+      ).toBeNull();
+    });
+
+    it('shows a review already written free, saying so', async () => {
+      const performance = service({
+        summary: vi.fn(async () => ({ ...SUMMARY, advanced: ADVANCED })),
+        insights: vi.fn(async () => FULL_INSIGHTS),
+        review: vi.fn(async () => ({ ...REVIEW, cached: true })),
+      });
+      await open(performance, PREMIUM);
+      const card = await screen.findByRole('region', { name: 'AI review' });
+      expect(
+        await within(card).findByText(/over 6 trades; shown again free\./),
+      ).toBeTruthy();
+      expect(performance.writeReview).not.toHaveBeenCalled();
+    });
+
+    it('shows the reason when the review is refused, and keeps the button', async () => {
+      const performance = service({
+        summary: vi.fn(async () => ({ ...SUMMARY, advanced: ADVANCED })),
+        insights: vi.fn(async () => FULL_INSIGHTS),
+        writeReview: vi.fn(async () => {
+          throw new ServiceError('refused', 'HTTP_ERROR', 503, {
+            status: 503,
+            code: 'AI_REVIEW_UNAVAILABLE',
+            messageCode: 'MSG31',
+            messageArgs: [],
+            fieldErrors: {},
+          });
+        }),
+      });
+      await open(performance, PREMIUM);
+      const card = await screen.findByRole('region', { name: 'AI review' });
+      const user = userEvent.setup();
+      await user.click(
+        await within(card).findByRole('button', { name: 'Write my review' }),
+      );
+      expect(await within(card).findByRole('alert')).toBeTruthy();
+      expect(
+        within(card).getByRole('button', { name: 'Write my review' }),
+      ).toBeTruthy();
+    });
+  });
+
   describe('D-169 insights', () => {
     it('tells FREE whether there is an edge, its costliest lesson and how many more PRO shows', async () => {
       const performance = service();

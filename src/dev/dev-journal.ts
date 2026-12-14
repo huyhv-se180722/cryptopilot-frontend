@@ -1,3 +1,4 @@
+import { integrationPending } from '../services/api/errors';
 import type {
   JournalService,
   PerformanceService,
@@ -527,6 +528,9 @@ export function createDevelopmentJournal(
           filter.to ?? addDays(businessDay(now()), 1),
           await allowed(),
         ),
+      // No AI in the development data (D-169 (5)): no review is written.
+      review: async () => null,
+      writeReview: async () => integrationPending(),
     },
   };
 }

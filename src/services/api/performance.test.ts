@@ -5,7 +5,9 @@ import { createHttpPerformanceService } from './performance';
 import {
   decodeEquityCurve,
   decodePerformanceBreakdown,
+  decodeOptionalPerformanceReview,
   decodePerformanceInsights,
+  decodePerformanceReview,
   decodePerformanceSummary,
 } from './performance-dto';
 
@@ -299,6 +301,65 @@ describe('performance insights (D-169)', () => {
     });
     expect(request.mock.calls[0]?.[0]).toMatchObject({
       path: 'journal/performance/insights?source=ALL&from=2026-10-01&market=FUTURES',
+    });
+  });
+});
+
+/** The body `/ai/performance-review` answers (T-163, D-169 (5)). */
+const REVIEW = {
+  summary: 'Expectancy is negative.',
+  strengths: [],
+  weaknesses: [
+    {
+      text: 'Widened stops cost 24.',
+      evidence: ['LESSON_STOP_WIDENED_AMOUNT'],
+    },
+  ],
+  actions: [{ text: 'Keep the stop.', evidence: ['EXPECTANCY_R'] }],
+  disclaimer: null,
+  trades: 6,
+  language: 'vi',
+  createdAt: '2026-12-14T08:00:00Z',
+  cached: true,
+  quota: {
+    limit: 100,
+    used: 3,
+    remaining: 97,
+    resetsAt: '2026-12-14T17:00:00Z',
+    canAsk: true,
+    performanceContext: true,
+  },
+};
+
+describe('AI performance review (D-169 (5))', () => {
+  it('reads the review, its points with their figures and the quota', () => {
+    const review = decodePerformanceReview(REVIEW);
+    expect(review.weaknesses[0]?.evidence).toEqual([
+      'LESSON_STOP_WIDENED_AMOUNT',
+    ]);
+    expect(review.cached).toBe(true);
+    expect(review.quota.used).toBe(3);
+    expect(review.disclaimer).toBeNull();
+  });
+
+  it('reads no review from a 204, and refuses an unknown language', () => {
+    expect(decodeOptionalPerformanceReview(undefined)).toBeNull();
+    expect(() =>
+      decodePerformanceReview({ ...REVIEW, language: 'fr' }),
+    ).toThrow(/language/);
+  });
+
+  it('reads and writes the review under /ai with the dashboard filters and the language', async () => {
+    const { http, request } = client(REVIEW);
+    const service = createHttpPerformanceService(http);
+    await service.review({ source: 'ALL', market: 'spot' }, 'en');
+    await service.writeReview({ source: 'SIMULATED' }, 'vi');
+    expect(request.mock.calls[0]?.[0]).toMatchObject({
+      path: 'ai/performance-review?source=ALL&market=SPOT&language=en',
+    });
+    expect(request.mock.calls[1]?.[0]).toMatchObject({
+      path: 'ai/performance-review?source=SIMULATED&language=vi',
+      method: 'POST',
     });
   });
 });

@@ -20,6 +20,7 @@ import {
   InsightLessonsCard,
   InsightVerdictCard,
 } from '../../features/journal/components/PerformanceInsights';
+import { PerformanceAiReviewCard } from '../../features/journal/components/PerformanceAiReview';
 import { PerformanceLock } from '../../features/journal/components/PerformanceLock';
 import { filterErrors } from '../../features/journal/components/performance-errors';
 import { usePairOptions } from '../../features/journal/hooks/use-pair-options';
@@ -160,6 +161,7 @@ export function PerformancePage() {
                 )}
               </>
             )}
+            <PerformanceAiReviewCard filter={filter} />
           </section>
           <PerformanceCards summary={summary.data} />
           {advancedOn ? (

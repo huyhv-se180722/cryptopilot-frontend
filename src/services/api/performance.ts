@@ -8,7 +8,9 @@ import type { HttpClient } from './http-client';
 import {
   decodeEquityCurve,
   decodePerformanceBreakdown,
+  decodeOptionalPerformanceReview,
   decodePerformanceInsights,
+  decodePerformanceReview,
   decodePerformanceSummary,
 } from './performance-dto';
 
@@ -18,6 +20,9 @@ const BREAKDOWN_PATHS: Record<PerformanceBreakdownKind, string> = {
   market: 'by-market',
 };
 
+/** The AI review of the performance (D-169 (5)), under `/ai`. */
+const REVIEW = 'ai/performance-review';
+
 /** Used while no API base URL is configured. */
 export function createPendingPerformanceService(): PerformanceService {
   return {
@@ -25,6 +30,8 @@ export function createPendingPerformanceService(): PerformanceService {
     breakdown: async () => integrationPending(),
     equityCurve: async () => integrationPending(),
     insights: async () => integrationPending(),
+    review: async () => integrationPending(),
+    writeReview: async () => integrationPending(),
   };
 }
 
@@ -73,6 +80,18 @@ export function createHttpPerformanceService(
         path: 'journal/performance/insights' + query(filter),
         decode: decodePerformanceInsights,
         ...(signal ? { signal } : {}),
+      }),
+    review: (filter, language, signal) =>
+      http.request({
+        path: REVIEW + query(filter) + '&language=' + language,
+        decode: decodeOptionalPerformanceReview,
+        ...(signal ? { signal } : {}),
+      }),
+    writeReview: (filter, language) =>
+      http.request({
+        path: REVIEW + query(filter) + '&language=' + language,
+        method: 'POST',
+        decode: decodePerformanceReview,
       }),
   };
 }

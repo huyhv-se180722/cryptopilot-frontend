@@ -1892,6 +1892,20 @@ export const vi: PartialCopy = {
     breachMANUAL_CLOSE: 'Đóng tay',
     insightsLockTitle: 'Tiền đã đi đâu và đúng plan so với không đúng plan',
     detailsToggle: 'Tất cả chỉ số',
+    reviewTitle: 'AI đánh giá',
+    reviewHint:
+      'Thói quen và quản lý rủi ro đọc từ các số liệu trên: điều đang làm tốt, điều đang làm mất tiền và ba quy tắc cho hai tuần tới. Không bao giờ là gợi ý vào lệnh.',
+    reviewWrite: 'Viết đánh giá cho tôi',
+    reviewWriting: 'Đang viết…',
+    reviewCost:
+      'Dùng một lượt hỏi AI của hôm nay. Cùng bộ lọc và cùng số lệnh sẽ được hiển thị lại miễn phí.',
+    reviewStrengths: 'Điều đang làm tốt',
+    reviewWeaknesses: 'Điều đang làm mất tiền',
+    reviewActions: 'Cho hai tuần tới',
+    reviewEvidence: 'Dựa trên',
+    reviewWritten: 'Viết lúc {at}, trên {trades} lệnh.',
+    reviewCached: 'Viết lúc {at}, trên {trades} lệnh; hiển thị lại miễn phí.',
+    reviewAskMore: 'Hỏi thêm AI',
   },
   journal: {
     title: 'Nhật ký giao dịch',
