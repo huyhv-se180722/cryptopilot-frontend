@@ -1,17 +1,24 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge } from '../../../components/ui/Badge';
 import { NumericText } from '../../../components/ui/NumericText';
 import { useCopy } from '../../../hooks/use-copy';
 import { formatCopy } from '../../../i18n/copy';
 import type {
+  InsightAfterLoss,
+  InsightEdges,
   InsightGroup,
   InsightLesson,
   InsightLeaks,
   InsightDiscipline,
+  InsightPrevious,
   InsightVerdict,
+  PerformanceLessonCode,
 } from '../../../types/domain';
+import { classNames } from '../../../utils/class-names';
 import { fractionToPercent } from '../../../utils/decimal-format';
 import { add, compare, divide, subtract } from '../../../utils/decimal-math';
+import { addDays } from '../../../utils/business-day';
 import { signOf, withSign } from '../../../utils/decimal-sign';
 import {
   planAmount,
@@ -33,7 +40,14 @@ const percent = (value: string | null) =>
  * how often and how much the trades win and lose, and whether there are
  * enough trades to judge. Every plan sees it.
  */
-export function InsightVerdictCard({ verdict }: { verdict: InsightVerdict }) {
+export function InsightVerdictCard({
+  verdict,
+  previous = null,
+}: {
+  verdict: InsightVerdict;
+  /** The period of the same length just before, PRO and PREMIUM (D-169 (1)). */
+  previous?: InsightPrevious | null;
+}) {
   const p = useCopy().performance;
   const expectancy = verdict.expectancyR;
   const meaning =
@@ -87,7 +101,47 @@ export function InsightVerdictCard({ verdict }: { verdict: InsightVerdict }) {
               : withSign(planAmount(verdict.totalNetPnl)) + ' USDT',
         })}
       </p>
+      {previous && <PreviousLine previous={previous} now={expectancy} />}
     </section>
+  );
+}
+
+/** The previous period's expectancy, and whether this period did better. */
+function PreviousLine({
+  previous,
+  now,
+}: {
+  previous: InsightPrevious;
+  now: string | null;
+}) {
+  const p = useCopy().performance;
+  const before = previous.verdict.expectancyR;
+  const days = { from: previous.from, to: addDays(previous.to, -1) };
+  if (before === null)
+    return (
+      <p className="mt-2 border-t border-line pt-2 text-xs text-muted">
+        {formatCopy(p.verdictPreviousNoR, days)}
+      </p>
+    );
+  const change = now === null ? 0 : compare(now, before);
+  return (
+    <p className="mt-2 border-t border-line pt-2 text-xs text-muted">
+      {formatCopy(p.verdictPrevious, {
+        ...days,
+        r: r(before),
+        trades: previous.verdict.trades,
+      })}
+      {change !== 0 && (
+        <span
+          className={classNames(
+            'ml-1 font-semibold',
+            change > 0 ? 'text-positive' : 'text-negative',
+          )}
+        >
+          · {change > 0 ? p.verdictBetter : p.verdictWorse}
+        </span>
+      )}
+    </p>
   );
 }
 
@@ -115,10 +169,13 @@ export function InsightLessonsCard({
   lessons,
   hidden,
   minTrades,
+  tradesOf,
 }: {
   lessons: readonly InsightLesson[];
   hidden: number;
   minTrades: number;
+  /** The journal address listing the trades of a lesson (D-172). */
+  tradesOf?: (code: PerformanceLessonCode) => string;
 }) {
   const p = useCopy().performance;
   return (
@@ -159,6 +216,14 @@ export function InsightLessonsCard({
                       })}
                 </p>
                 <p className={hint}>{p[`rule${lesson.code}`]}</p>
+                {tradesOf && (
+                  <Link
+                    to={tradesOf(lesson.code)}
+                    className="mt-1 inline-block text-xs font-medium"
+                  >
+                    {p.lessonTrades}
+                  </Link>
+                )}
               </div>
             </li>
           ))}
@@ -414,6 +479,188 @@ export function InsightDisciplineCard({
           ))}
         </tbody>
       </table>
+    </section>
+  );
+}
+
+/**
+ * After a loss (D-172): the trades entered soon after one of the Trader's
+ * losing trades closed against the others, and whether more was risked.
+ */
+export function InsightAfterLossCard({
+  afterLoss,
+}: {
+  afterLoss: InsightAfterLoss;
+}) {
+  const p = useCopy().performance;
+  const { averageRiskAfterLoss: after, averageRiskOtherwise: other } =
+    afterLoss;
+  return (
+    <section aria-labelledby="insight-after-loss-title" className={card}>
+      <div className="border-b border-line px-4 py-3">
+        <h2 id="insight-after-loss-title" className={title}>
+          {p.afterLossTitle}
+        </h2>
+        <p className={hint}>
+          {formatCopy(p.afterLossHint, { minutes: afterLoss.windowMinutes })}
+        </p>
+      </div>
+      <div className="grid grid-cols-2 divide-x divide-line border-b border-line">
+        <GroupColumn label={p.afterLossSoon} group={afterLoss.soonAfterLoss} />
+        <GroupColumn label={p.afterLossOther} group={afterLoss.otherTrades} />
+      </div>
+      <p
+        className={classNames(
+          'px-4 py-3 text-xs',
+          afterLoss.riskRatio !== null && compare(afterLoss.riskRatio, '1') > 0
+            ? 'font-semibold text-negative'
+            : 'text-muted',
+        )}
+      >
+        {after === null || other === null || afterLoss.riskRatio === null
+          ? p.afterLossRiskNone
+          : formatCopy(p.afterLossRisk, {
+              after: planAmount(after),
+              other: planAmount(other),
+              ratio: planRatio(afterLoss.riskRatio),
+            })}
+      </p>
+    </section>
+  );
+}
+
+const EDGE_DIMENSIONS = [
+  'setupScore',
+  'direction',
+  'timeframe',
+  'hour',
+] as const;
+type EdgeDimension = (typeof EDGE_DIMENSIONS)[number];
+
+/**
+ * Where the edge is (D-169 (1), D-172): the trades split by setup score
+ * band, direction, timeframe and hour of entry, one split at a time; a group
+ * smaller than the lesson minimum is marked as too small to read.
+ */
+export function InsightEdgesCard({
+  edges,
+  minTrades,
+}: {
+  edges: InsightEdges;
+  minTrades: number;
+}) {
+  const p = useCopy().performance;
+  const [dimension, setDimension] = useState<EdgeDimension>('setupScore');
+  const labels: Record<EdgeDimension, string> = {
+    setupScore: p.edgesSetupScore,
+    direction: p.edgesDirection,
+    timeframe: p.edgesTimeframe,
+    hour: p.edgesHour,
+  };
+  const label = (key: string) =>
+    dimension === 'direction' && (key === 'LONG' || key === 'SHORT')
+      ? p[`edges${key}`]
+      : key;
+  const rows = edges[dimension];
+  return (
+    <section aria-labelledby="insight-edges-title" className={card}>
+      <div className="border-b border-line px-4 py-3">
+        <h2 id="insight-edges-title" className={title}>
+          {p.edgesTitle}
+        </h2>
+        <p className={hint}>{formatCopy(p.edgesHint, { min: minTrades })}</p>
+        <div
+          role="tablist"
+          aria-label={p.edgesTabsLabel}
+          className="mt-2 flex flex-wrap gap-1"
+        >
+          {EDGE_DIMENSIONS.map((each) => (
+            <button
+              key={each}
+              type="button"
+              role="tab"
+              aria-selected={dimension === each}
+              onClick={() => setDimension(each)}
+              className={classNames(
+                'h-7 rounded-md px-2.5 text-xs font-semibold',
+                dimension === each
+                  ? 'bg-raised text-fg'
+                  : 'text-muted-x hover:text-fg-2',
+              )}
+            >
+              {labels[each]}
+            </button>
+          ))}
+        </div>
+      </div>
+      {rows.length === 0 ? (
+        <p className="px-4 py-3 text-sm text-muted">{p.edgesEmpty}</p>
+      ) : (
+        <table className="w-full text-sm">
+          <caption className="sr-only">{labels[dimension]}</caption>
+          <thead>
+            <tr className="text-xs text-muted-dim">
+              <th scope="col" className="px-4 py-1.5 text-left font-normal">
+                {p.edgesGroup}
+              </th>
+              <th scope="col" className="px-2 py-1.5 text-right font-normal">
+                {p.disciplineTrades}
+              </th>
+              <th scope="col" className="px-2 py-1.5 text-right font-normal">
+                {p.disciplineWinRate}
+              </th>
+              <th scope="col" className="px-2 py-1.5 text-right font-normal">
+                {p.disciplineExpectancy}
+              </th>
+              <th scope="col" className="px-4 py-1.5 text-right font-normal">
+                {p.disciplineNet}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ key, figures }) => {
+              const few = figures.trades < minTrades;
+              return (
+                <tr
+                  key={key}
+                  className={classNames(
+                    'border-t border-line',
+                    few && 'text-muted',
+                  )}
+                >
+                  <th scope="row" className="px-4 py-2 text-left font-normal">
+                    {label(key)}
+                    {few && (
+                      <span className="ml-1.5 text-xs text-muted-dim">
+                        ({p.edgesFew})
+                      </span>
+                    )}
+                  </th>
+                  <td className="px-2 py-2 text-right font-mono">
+                    {figures.trades}
+                  </td>
+                  <td className="px-2 py-2 text-right">
+                    <PercentValue value={figures.winRate} />
+                  </td>
+                  <td className="px-2 py-2 text-right">
+                    {figures.expectancyR === null ? (
+                      <RatioValue value={null} />
+                    ) : (
+                      <NumericText
+                        signed
+                        value={planRatio(figures.expectancyR)}
+                      />
+                    )}
+                  </td>
+                  <td className="px-4 py-2 text-right">
+                    <AmountValue value={figures.netPnl} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
     </section>
   );
 }

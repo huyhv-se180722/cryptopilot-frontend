@@ -80,16 +80,25 @@ export function usePerformanceReview(
   });
 }
 
-/** Writes the review for one AI question, then shows it and the new quota. */
-export function useWritePerformanceReview(
-  filter: PerformanceFilter,
-  language: PerformanceReviewLanguage,
-) {
+/** The filters and language a review is written for. */
+export interface ReviewTarget {
+  filter: PerformanceFilter;
+  language: PerformanceReviewLanguage;
+}
+
+/**
+ * Writes the review for one AI question, then shows it and the new quota.
+ * The filters travel with the call: the review is stored under the ones it
+ * was written for, even when the Trader changed them while it was written
+ * (the options of a pending mutation follow the latest render).
+ */
+export function useWritePerformanceReview() {
   const { performance } = useServices();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => performance.writeReview(filter, language),
-    onSuccess: (review) => {
+    mutationFn: ({ filter, language }: ReviewTarget) =>
+      performance.writeReview(filter, language),
+    onSuccess: (review, { filter, language }) => {
       client.setQueryData(['performance-review', filter, language], review);
       // D-173: the same review was written in the other language too; drop
       // what that language showed so switching reads the new one, free.

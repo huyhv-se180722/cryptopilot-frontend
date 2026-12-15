@@ -6,6 +6,8 @@ import { createDevelopmentPaperTrading } from '../../dev/dev-paper-trading';
 import { DEV_PAIR_IDS } from '../../dev/fixtures/market';
 import { TradeOrdersPage } from '../../pages/trader/TradeOrdersPage';
 import { TradeWalletPage } from '../../pages/trader/TradeWalletPage';
+import { TransferDialog } from './components/TransferDialog';
+import type { FuturesTradingService } from '../../services/api/futures';
 import type {
   MarketService,
   WatchlistService,
@@ -477,5 +479,49 @@ describe('Demo orders page (TR-F3)', () => {
           .map((option) => option.textContent),
       ).toEqual(['All', 'BTCUSDT', 'ETHUSDT']),
     );
+  });
+});
+
+describe('Transfer dialog (TR-04, TR-18)', () => {
+  it('fills Max out of Futures with what may leave it, not the whole free balance', async () => {
+    const market = {
+      listPairs: vi.fn(async () => [BTC]),
+      getTicker: vi.fn(
+        async (_m: unknown, symbol: string) =>
+          ({ lastPrice: PRICES[symbol] ?? '1' }) as MarketTicker,
+      ),
+    } as unknown as MarketService;
+    const { paperTrading } = createDevelopmentPaperTrading(
+      async () => testTrader,
+      market,
+    );
+    await paperTrading.openAccount();
+    // The Futures wallet holds 5,000 USDT; margin in use keeps 3,800 in.
+    const futuresTrading = {
+      account: vi.fn(async () => ({ maxWithdrawAmount: '1200' })),
+    } as unknown as FuturesTradingService;
+    await renderRoutes(
+      [
+        page(
+          '/trade/wallet',
+          <TransferDialog open onOpenChange={() => undefined} />,
+        ),
+      ],
+      '/trade/wallet',
+      fakeAuth({ restoreSession: async () => testTrader }),
+      { market, paperTrading, futuresTrading },
+    );
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole('button', { name: 'Swap the wallets' }),
+    );
+    await waitFor(() => expect(futuresTrading.account).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(screen.getByText(/Available: 1,200\.00 USDT/)).toBeTruthy(),
+    );
+    await user.click(screen.getByRole('button', { name: 'Max' }));
+    expect(
+      (screen.getByLabelText('Amount (USDT)') as HTMLInputElement).value,
+    ).toBe('1,200');
   });
 });

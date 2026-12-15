@@ -94,12 +94,12 @@ export function useMarginCalls(
   }, [ready, futuresTrading, onMarginCall]);
 }
 
-export function useFuturesAccount() {
+export function useFuturesAccount(enabled = true) {
   const { futuresTrading } = useServices();
   return useQuery({
     queryKey: [...FUTURES_KEY, 'account'],
     queryFn: ({ signal }) => futuresTrading.account(signal),
-    enabled: useReady(),
+    enabled: useReady() && enabled,
     ...usePaperRefresh(),
   });
 }

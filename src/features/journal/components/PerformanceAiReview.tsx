@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Sparkles } from 'lucide-react';
+import { hashKey } from '@tanstack/react-query';
 import { Button } from '../../../components/ui/Button';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { useCopy, useLocale } from '../../../hooks/use-copy';
@@ -131,7 +132,12 @@ export function PerformanceAiReviewCard({
   const language = useLocale() === 'en' ? 'en' : 'vi';
   const access = useFeature('AI_PERFORMANCE_CONTEXT');
   const stored = usePerformanceReview(filter, language, access !== 'locked');
-  const write = useWritePerformanceReview(filter, language);
+  const write = useWritePerformanceReview();
+  // A failure belongs to the filters it was asked for, not to the next ones.
+  const writtenForThese =
+    write.variables !== undefined &&
+    hashKey([write.variables.filter, write.variables.language]) ===
+      hashKey([filter, language]);
 
   if (access === 'locked') {
     return <PerformanceLock title={p.reviewTitle} tier="PREMIUM" />;
@@ -143,13 +149,13 @@ export function PerformanceAiReviewCard({
         type="button"
         size="sm"
         disabled={write.isPending}
-        onClick={() => write.mutate()}
+        onClick={() => write.mutate({ filter, language })}
       >
         <Sparkles size={13} aria-hidden="true" />
         {write.isPending ? p.reviewWriting : label}
       </Button>
       <p className="text-xs text-muted">{p.reviewCost}</p>
-      {write.isError && (
+      {write.isError && writtenForThese && (
         <p role="alert" className="text-xs text-negative">
           {errorText(copy, write.error)}
         </p>

@@ -131,6 +131,9 @@ const INSIGHTS: PerformanceInsights = {
   ],
   lessonMinTrades: 5,
   lessonsHidden: 2,
+  previous: null,
+  afterLoss: null,
+  edges: null,
 };
 /** The repository's worked example: net −17, leaks 1, 5 and 7, fees 1. */
 const FULL_INSIGHTS: PerformanceInsights = {
@@ -188,6 +191,60 @@ const FULL_INSIGHTS: PerformanceInsights = {
     },
   ],
   lessonsHidden: 0,
+  previous: {
+    from: '2026-10-01',
+    to: '2026-10-31',
+    verdict: {
+      trades: 10,
+      tradesWithR: 10,
+      minTrades: 20,
+      enoughTrades: false,
+      winRate: '0.40000000',
+      averageWinR: '1.00000000',
+      averageLossR: '-1.00000000',
+      expectancyR: '-0.20000000',
+      totalNetPnl: '-20.00000000',
+    },
+  },
+  afterLoss: {
+    windowMinutes: 60,
+    soonAfterLoss: {
+      ...GROUP,
+      trades: 3,
+      losses: 3,
+      winRate: '0',
+      netPnl: '-15.00000000',
+      tradesWithR: 3,
+      expectancyR: '-1.00000000',
+    },
+    otherTrades: { ...GROUP, trades: 3, netPnl: '-2.00000000' },
+    averageRiskAfterLoss: '7.50000000',
+    averageRiskOtherwise: '5.00000000',
+    riskRatio: '1.50000000',
+  },
+  edges: {
+    setupScore: [
+      {
+        key: '60-79',
+        figures: {
+          ...GROUP,
+          trades: 5,
+          wins: 3,
+          losses: 2,
+          winRate: '0.60000000',
+          netPnl: '12.00000000',
+          tradesWithR: 5,
+          expectancyR: '0.50000000',
+        },
+      },
+      { key: '0-39', figures: { ...GROUP, trades: 1, netPnl: '-5.00000000' } },
+    ],
+    direction: [
+      { key: 'LONG', figures: { ...GROUP, trades: 6, netPnl: '-17.00000000' } },
+    ],
+    timeframe: [],
+    hour: [],
+  },
 };
 
 const REVIEW: PerformanceReview = {
@@ -691,6 +748,47 @@ describe('SCR-23 performance dashboard', () => {
           'Rule to try: never move the stop loss further away after the entry.',
         ),
       ).toBeTruthy();
+    });
+
+    it('D-172: shows PRO the period before, the trades after a loss and where the edge is', async () => {
+      const user = userEvent.setup();
+      await open(
+        service({
+          summary: vi.fn(async () => ({ ...SUMMARY, advanced: ADVANCED })),
+          insights: vi.fn(async () => FULL_INSIGHTS),
+        }),
+        PRO,
+      );
+      expect(
+        await screen.findByText(
+          'Previous period (2026-10-01 – 2026-10-30): -0.20R over 10 trades',
+        ),
+      ).toBeTruthy();
+      expect(screen.getByText('· better')).toBeTruthy();
+      const afterLoss = screen.getByRole('region', { name: 'After a loss' });
+      expect(afterLoss.textContent).toContain('within 60 minutes');
+      expect(
+        within(afterLoss).getByText(
+          'Average risk 7.50 USDT after a loss against 5.00 USDT otherwise (1.50×).',
+        ),
+      ).toBeTruthy();
+      const edges = screen.getByRole('region', { name: 'Where is your edge?' });
+      expect(
+        within(edges).getByRole('row', { name: /60-79/ }).textContent,
+      ).toContain('+0.50');
+      expect(
+        within(edges).getByRole('row', { name: /0-39/ }).textContent,
+      ).toContain('few trades');
+      await user.click(within(edges).getByRole('tab', { name: 'Direction' }));
+      expect(within(edges).getByRole('row', { name: /Long/ })).toBeTruthy();
+      await user.click(within(edges).getByRole('tab', { name: 'Timeframe' }));
+      expect(within(edges).getByText(/No trade has this value/)).toBeTruthy();
+      const lessons = screen.getByRole('region', { name: 'What to fix first' });
+      expect(
+        within(lessons)
+          .getByRole('link', { name: 'View these trades' })
+          .getAttribute('href'),
+      ).toBe('/journal?lesson=STOP_WIDENED&source=SIMULATED');
     });
 
     it('keeps the rest of the page when the insights fail', async () => {

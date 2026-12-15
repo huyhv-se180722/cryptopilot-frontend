@@ -24,7 +24,8 @@ import {
   useLedger,
   useTransfers,
 } from '../hooks/use-paper-orders';
-import { periodStart, type Period } from '../model/period';
+import type { Period } from '../model/period';
+import { usePeriodStart } from '../hooks/use-period-start';
 import { PaperPager, PaperQueryState } from './paper-tables';
 import { PeriodControl } from './PeriodControl';
 
@@ -136,7 +137,7 @@ export function LedgerHistory() {
   const [type, setType] = useState<PaperLedgerType | ''>('');
   const [period, setPeriod] = useState<Period>('30');
   const [page, setPage] = useState(1);
-  const from = periodStart(period);
+  const from = usePeriodStart(period);
   const query = useLedger(
     {
       ...(wallet !== 'ALL' ? { wallet } : {}),
