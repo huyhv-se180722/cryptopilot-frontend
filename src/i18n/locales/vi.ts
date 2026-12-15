@@ -2301,6 +2301,9 @@ export const vi: PartialCopy = {
       shareHint:
         'Mở bài viết mới đã gắn plan này kèm ảnh chụp chart. Số tiền và khối lượng không được chia sẻ.',
       capturing: 'Đang chụp chart…',
+      viewShared: 'Xem bài đã chia sẻ',
+      viewSharedHint:
+        'Plan này đã được chia sẻ; mỗi plan chỉ được chia sẻ trong một bài viết.',
       attached: 'Bài viết này chia sẻ plan của bạn',
       attachedHint:
         'Các mức giá được lưu như hiện tại; kết quả sẽ tự cập nhật.',

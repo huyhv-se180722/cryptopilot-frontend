@@ -1155,6 +1155,8 @@ export interface FeedQuery {
   q?: string;
   /** Only posts that share a plan: a member's Plans tab (D-165). */
   withPlan?: boolean;
+  /** Only the post that shares this plan; with MINE, whether it was shared (D-165, T-166). */
+  planId?: string;
   page: number;
   pageSize: number;
 }

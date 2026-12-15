@@ -12,6 +12,8 @@ import { formatCopy } from '../../i18n/copy';
 import { errorText, messageText } from '../../i18n/messages';
 import { usePairLookup } from '../../features/market/hooks/use-market-data';
 import { planSharePath } from '../../features/community/components/plan-share';
+import { SharedPlanPostLink } from '../../features/community/components/SharedPlanPostLink';
+import { useMySharedPlanPost } from '../../features/community/hooks/use-community';
 import { LearningCard } from '../../features/journal/components/LearningCard';
 import { AmountValue } from '../../features/journal/components/PerformanceValues';
 import { ReviewCard } from '../../features/journal/components/ReviewCard';
@@ -44,6 +46,8 @@ export function JournalEntryPage() {
   const j = copy.journal;
   const { entryId = '' } = useParams();
   const query = useJournalEntry(entryId);
+  // T-166: a shared plan opens its post instead of being shared again.
+  const sharedPost = useMySharedPlanPost(query.data?.trade.planId);
   const entry = query.data;
   const pairOf = usePairLookup();
   const pair = entry ? pairOf(entry.trade.pairId, entry.trade.market) : null;
@@ -173,7 +177,10 @@ export function JournalEntryPage() {
               )}
               {/* D-165: the trade's plan, shared without its amounts and
                   without a chart picture, which only the plan screen takes. */}
-              {entry.trade.planId && (
+              {entry.trade.planId && sharedPost.data && (
+                <SharedPlanPostLink postId={sharedPost.data} size="sm" />
+              )}
+              {entry.trade.planId && !sharedPost.data && (
                 <Link
                   to={planSharePath(entry.trade.planId)}
                   className={buttonClassName('secondary', 'sm', 'no-underline')}

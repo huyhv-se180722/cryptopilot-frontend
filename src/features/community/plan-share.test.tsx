@@ -4,6 +4,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { I18nProvider } from '../../i18n/I18nProvider';
+import { JournalEntryPage } from '../../pages/trader/JournalEntryPage';
 import { PlanDetailPage } from '../../pages/trader/PlanDetailPage';
 import { PostEditorPage } from '../../pages/trader/PostEditorPage';
 import { createPendingCommunityService } from '../../services/api/community';
@@ -17,6 +18,7 @@ import type {
   MarketPair,
   MarketType,
   PostDetail,
+  PostSummary,
   SharedPlan,
   TradingPlan,
 } from '../../types/domain';
@@ -189,6 +191,27 @@ function fakePlans(plan: TradingPlan = PLAN): TradingPlanService {
 }
 
 const POSTED = { id: '0199b100-0000-7000-8000-000000000009' } as PostDetail;
+const SHARED_POST_ID = '0199b100-0000-7000-8000-000000000010';
+
+/** A community where the trader's own post already shares the plan (T-166). */
+function sharedAlready() {
+  return fakeCommunity({
+    feed: vi.fn(async (q) => ({
+      items:
+        q.tab === 'MINE' && q.planId === PLAN_ID
+          ? [
+              {
+                id: SHARED_POST_ID,
+                plan: { planId: PLAN_ID },
+              } as PostSummary,
+            ]
+          : [],
+      page: 1,
+      pageSize: 1,
+      total: q.planId === PLAN_ID ? 1 : 0,
+    })),
+  });
+}
 
 function fakeCommunity(overrides: Partial<CommunityService> = {}) {
   return {
@@ -491,5 +514,103 @@ describe('D-165 sharing from the journal (T-155)', () => {
     expect(
       screen.queryByRole('link', { name: 'Share to community' }),
     ).toBeNull();
+  });
+});
+
+describe('D-165 a plan already shared opens its post (T-166)', () => {
+  it('links the plan page to the post instead of offering to share again', async () => {
+    const community = sharedAlready();
+    await open(`/plans/${PLAN_ID}`, { community });
+    const link = await screen.findByRole('link', { name: 'View shared post' });
+    expect(link.getAttribute('href')).toBe(`/community/${SHARED_POST_ID}`);
+    expect(
+      screen.queryByRole('button', { name: 'Share to community' }),
+    ).toBeNull();
+    expect(community.feed).toHaveBeenCalledWith(
+      expect.objectContaining({ tab: 'MINE', planId: PLAN_ID }),
+      expect.anything(),
+    );
+  });
+
+  it('ignores a post of another plan, as a server without the filter answers', async () => {
+    await open(`/plans/${PLAN_ID}`, {
+      community: fakeCommunity({
+        feed: vi.fn(async () => ({
+          items: [
+            { id: SHARED_POST_ID, plan: { planId: 'other' } } as PostSummary,
+          ],
+          page: 1,
+          pageSize: 1,
+          total: 1,
+        })),
+      }),
+    });
+    expect(
+      await screen.findByRole('button', { name: 'Share to community' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'View shared post' })).toBeNull();
+  });
+
+  it('still offers the share when no post of the trader holds the plan', async () => {
+    await open(`/plans/${PLAN_ID}`, {
+      community: fakeCommunity({
+        feed: vi.fn(async () => ({
+          items: [],
+          page: 1,
+          pageSize: 1,
+          total: 0,
+        })),
+      }),
+    });
+    expect(
+      await screen.findByRole('button', { name: 'Share to community' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'View shared post' })).toBeNull();
+  });
+
+  it('links a journal trade whose plan is shared to that post', async () => {
+    await renderRoutes(
+      [page('/journal/:entryId', <JournalEntryPage />)],
+      '/journal/j-1',
+      undefined,
+      {
+        journal: fakeJournal({
+          ...SIMULATED_ENTRY,
+          trade: { ...ENTRY_TRADE, planId: PLAN_ID },
+        }),
+        market: fakeMarket(),
+        community: sharedAlready(),
+      },
+    );
+    const link = await screen.findByRole('link', { name: 'View shared post' });
+    expect(link.getAttribute('href')).toBe(`/community/${SHARED_POST_ID}`);
+    expect(
+      screen.queryByRole('link', { name: 'Share to community' }),
+    ).toBeNull();
+  });
+
+  it('brings the refusal of the post into view and focuses it', async () => {
+    const user = userEvent.setup();
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    await open(`/community/new?plan=${PLAN_ID}`, {
+      community: fakeCommunity({
+        create: vi.fn(async () => {
+          throw new ServiceError('refused', 'HTTP_ERROR', 409, {
+            status: 409,
+            code: 'PLAN_NOT_SHAREABLE',
+            messageCode: 'MSG66',
+            messageArgs: [],
+            fieldErrors: {},
+          });
+        }),
+      }),
+    });
+    await user.click(await screen.findByRole('button', { name: 'Publish' }));
+    const banner = await screen.findByRole('alert');
+    await waitFor(() =>
+      expect(banner.parentElement).toBe(document.activeElement),
+    );
+    expect(scrolled).toHaveBeenCalled();
   });
 });

@@ -610,9 +610,10 @@ export function createDevelopmentCommunity(
       const me = who?.session ?? null;
       const key = who?.key ?? null;
       // The development posts share no plan (D-165).
-      const found = q.withPlan
-        ? []
-        : feedPosts({ ...q, ...(text ? { q: text } : {}) }, key, me);
+      const found =
+        q.withPlan || q.planId
+          ? []
+          : feedPosts({ ...q, ...(text ? { q: text } : {}) }, key, me);
       const result = page(found, q.page, q.pageSize);
       return { ...result, items: result.items.map((p) => summary(p, key, me)) };
     },

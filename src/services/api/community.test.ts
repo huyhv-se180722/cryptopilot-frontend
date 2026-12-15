@@ -433,6 +433,22 @@ describe('HTTP community adapter', () => {
     expect(calls[0]?.url.searchParams.get('author')).toBe('m1');
   });
 
+  it('T-166: asks the own post sharing one plan with tab MINE and planId', async () => {
+    const { community, calls } = setup({
+      items: [],
+      page: 1,
+      pageSize: 1,
+      total: 0,
+    });
+    await community.feed({ tab: 'MINE', planId: 'p-1', page: 1, pageSize: 1 });
+    expect(Object.fromEntries(calls[0]?.url.searchParams ?? [])).toEqual({
+      tab: 'MINE',
+      planId: 'p-1',
+      page: '1',
+      pageSize: '1',
+    });
+  });
+
   it('D-171: reads a member record of shared plans', async () => {
     const { community, calls } = setup({
       shared: 3,

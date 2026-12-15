@@ -244,6 +244,7 @@ export function createHttpCommunityService(http: HttpClient): CommunityService {
             author: q.author,
             q: q.q,
             withPlan: q.withPlan ? 'true' : undefined,
+            planId: q.planId,
             page: q.page,
             pageSize: q.pageSize,
           }),

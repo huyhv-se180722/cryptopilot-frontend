@@ -2313,6 +2313,9 @@ export const en = {
       shareHint:
         'Opens a new post with this plan attached and a picture of its chart. Amounts and quantities are not shared.',
       capturing: 'Capturing the chart…',
+      viewShared: 'View shared post',
+      viewSharedHint:
+        'This plan is already shared; a plan is shared by one post only.',
       attached: 'This post shares your plan',
       attachedHint:
         'Its levels are saved as they are now; the result updates by itself.',
