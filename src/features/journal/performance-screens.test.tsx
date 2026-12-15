@@ -208,9 +208,11 @@ const REVIEW: PerformanceReview = {
   ],
   disclaimer: 'For information only, not investment advice.',
   trades: 6,
+  currentTrades: 6,
   language: 'en',
   createdAt: '2026-12-14T08:00:00Z',
   cached: false,
+  stale: false,
   quota: {
     limit: 100,
     used: 1,
@@ -469,7 +471,7 @@ describe('SCR-23 performance dashboard', () => {
       const card = await screen.findByRole('region', { name: 'AI review' });
       expect(
         await within(card).findByText(
-          'Uses one AI question of today. The same filters and trades are shown again free.',
+          'Uses one AI question of today and is written in English and Vietnamese at once. While the figures stay the same it is shown again free, in either language.',
         ),
       ).toBeTruthy();
       expect(performance.review).toHaveBeenCalledWith(
@@ -491,7 +493,11 @@ describe('SCR-23 performance dashboard', () => {
         name: 'For the next two weeks',
       });
       expect(within(actions).getAllByRole('listitem')).toHaveLength(3);
-      expect(within(card).getByText('lesson stop widened amount')).toBeTruthy();
+      // D-173 (5): a cited figure reads as words, not as its code.
+      expect(
+        within(card).getByText('Lesson: stop loss widened · cost'),
+      ).toBeTruthy();
+      expect(within(card).queryByText(/LESSON_STOP_WIDENED/)).toBeNull();
       expect(
         within(card).getByText('For information only, not investment advice.'),
       ).toBeTruthy();
@@ -515,6 +521,50 @@ describe('SCR-23 performance dashboard', () => {
         await within(card).findByText(/over 6 trades; shown again free\./),
       ).toBeTruthy();
       expect(performance.writeReview).not.toHaveBeenCalled();
+    });
+
+    it('D-173 shows a review whose figures changed as stale, with a button to write it again', async () => {
+      const performance = service({
+        summary: vi.fn(async () => ({ ...SUMMARY, advanced: ADVANCED })),
+        insights: vi.fn(async () => FULL_INSIGHTS),
+        review: vi.fn(async () => ({
+          ...REVIEW,
+          cached: true,
+          stale: true,
+          currentTrades: 8,
+        })),
+      });
+      await open(performance, PREMIUM);
+      const card = await screen.findByRole('region', { name: 'AI review' });
+      expect(
+        await within(card).findByText(/\(6 trades then, 8 now\)/),
+      ).toBeTruthy();
+      expect(
+        within(card).getByText(
+          'Your expectancy is negative, mostly from widened stops.',
+        ),
+      ).toBeTruthy();
+      const user = userEvent.setup();
+      await user.click(
+        within(card).getByRole('button', { name: 'Write it again' }),
+      );
+      expect(performance.writeReview).toHaveBeenCalledTimes(1);
+    });
+
+    it('D-173 says only that the figures changed when the trade count did not', async () => {
+      const performance = service({
+        summary: vi.fn(async () => ({ ...SUMMARY, advanced: ADVANCED })),
+        insights: vi.fn(async () => FULL_INSIGHTS),
+        review: vi.fn(async () => ({ ...REVIEW, cached: true, stale: true })),
+      });
+      await open(performance, PREMIUM);
+      const card = await screen.findByRole('region', { name: 'AI review' });
+      expect(
+        await within(card).findByText(
+          'Your figures have changed since this review was written. Write it again to see what they say now.',
+        ),
+      ).toBeTruthy();
+      expect(within(card).queryByText(/trades then/)).toBeNull();
     });
 
     it('shows the reason when the review is refused, and keeps the button', async () => {

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Sparkles } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
@@ -16,12 +17,10 @@ import {
   usePerformanceReview,
   useWritePerformanceReview,
 } from '../hooks/use-performance';
+import { figureName } from '../review-figures';
 import { PerformanceLock } from './PerformanceLock';
 
 const card = 'rounded-xl border border-line bg-surface p-4';
-
-/** A figure's code as words: `LESSON_STOP_WIDENED_AMOUNT` → "lesson stop widened amount". */
-const figure = (code: string) => code.toLowerCase().replaceAll('_', ' ');
 
 function Points({
   title,
@@ -53,9 +52,9 @@ function Points({
                 <span
                   key={code}
                   title={code}
-                  className="rounded bg-surface-alt px-1.5 font-mono"
+                  className="rounded bg-surface-alt px-1.5"
                 >
-                  {figure(code)}
+                  {figureName(code, p.reviewFigures)}
                 </span>
               ))}
             </p>
@@ -66,10 +65,32 @@ function Points({
   );
 }
 
-function Review({ review }: { review: PerformanceReview }) {
+function Review({
+  review,
+  rewrite,
+}: {
+  review: PerformanceReview;
+  rewrite: ReactNode;
+}) {
   const p = useCopy().performance;
   return (
     <div className="flex flex-col gap-4">
+      {review.stale && (
+        <div
+          role="status"
+          className="flex flex-col items-start gap-2 rounded-lg border border-line bg-surface-alt p-3"
+        >
+          <p className="text-xs text-fg-2">
+            {review.trades === review.currentTrades
+              ? p.reviewStaleFigures
+              : formatCopy(p.reviewStale, {
+                  trades: review.trades,
+                  current: review.currentTrades,
+                })}
+          </p>
+          {rewrite}
+        </div>
+      )}
       <p className="text-sm text-fg">{review.summary}</p>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Points title={p.reviewStrengths} points={review.strengths} />
@@ -92,9 +113,11 @@ function Review({ review }: { review: PerformanceReview }) {
 }
 
 /**
- * The AI review of the figures above (D-169 (5)): PREMIUM only. A review
- * already written for these filters is shown free; otherwise the Trader asks
- * for one, which uses one AI question of the day. Behaviour and risk only,
+ * The AI review of the figures above (D-169 (5), D-173): PREMIUM only. A review
+ * already written from these figures is shown free, in either language, since
+ * one review is written in both; a review of these filters whose figures have
+ * changed is shown marked stale, with a button to write it again. Otherwise the
+ * Trader asks for one, which uses one AI question of the day. Behaviour and risk only,
  * each point naming the figures it rests on; "ask more" opens the My trading
  * chat, which carries the performance summary.
  */
@@ -114,6 +137,25 @@ export function PerformanceAiReviewCard({
     return <PerformanceLock title={p.reviewTitle} tier="PREMIUM" />;
   }
   const review = stored.data ?? null;
+  const writeButton = (label: string) => (
+    <div className="flex flex-col items-start gap-2">
+      <Button
+        type="button"
+        size="sm"
+        disabled={write.isPending}
+        onClick={() => write.mutate()}
+      >
+        <Sparkles size={13} aria-hidden="true" />
+        {write.isPending ? p.reviewWriting : label}
+      </Button>
+      <p className="text-xs text-muted">{p.reviewCost}</p>
+      {write.isError && (
+        <p role="alert" className="text-xs text-negative">
+          {errorText(copy, write.error)}
+        </p>
+      )}
+    </div>
+  );
   return (
     <section aria-label={p.reviewTitle} className={card}>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
@@ -131,24 +173,10 @@ export function PerformanceAiReviewCard({
       {stored.isPending && access === 'allowed' ? (
         <Skeleton className="h-24 w-full" />
       ) : review ? (
-        <Review review={review} />
+        <Review review={review} rewrite={writeButton(p.reviewRewrite)} />
       ) : (
         <div className="flex flex-col items-start gap-2">
-          <Button
-            type="button"
-            size="sm"
-            disabled={write.isPending}
-            onClick={() => write.mutate()}
-          >
-            <Sparkles size={13} aria-hidden="true" />
-            {write.isPending ? p.reviewWriting : p.reviewWrite}
-          </Button>
-          <p className="text-xs text-muted">{p.reviewCost}</p>
-          {write.isError && (
-            <p role="alert" className="text-xs text-negative">
-              {errorText(copy, write.error)}
-            </p>
-          )}
+          {writeButton(p.reviewWrite)}
           {stored.isError && (
             <p role="alert" className="text-xs text-negative">
               {errorText(copy, stored.error)}

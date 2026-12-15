@@ -91,6 +91,16 @@ export function useWritePerformanceReview(
     mutationFn: () => performance.writeReview(filter, language),
     onSuccess: (review) => {
       client.setQueryData(['performance-review', filter, language], review);
+      // D-173: the same review was written in the other language too; drop
+      // what that language showed so switching reads the new one, free.
+      client.removeQueries({
+        queryKey: [
+          'performance-review',
+          filter,
+          language === 'vi' ? 'en' : 'vi',
+        ],
+        exact: true,
+      });
       client.setQueryData(['ai', 'quota'], review.quota);
     },
   });

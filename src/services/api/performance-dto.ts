@@ -258,7 +258,7 @@ function decodeReviewPoints(
   });
 }
 
-/** `/ai/performance-review` (D-169 (5)), checked against T-163. */
+/** `/ai/performance-review` (D-169 (5), D-173), checked against T-165. */
 export function decodePerformanceReview(body: unknown): PerformanceReview {
   const value = record(body, 'review');
   const trades = integer(value.trades, 'trades');
@@ -270,9 +270,11 @@ export function decodePerformanceReview(body: unknown): PerformanceReview {
     actions: decodeReviewPoints(value.actions, 'actions'),
     disclaimer: nullableText(value.disclaimer, 'disclaimer'),
     trades,
+    currentTrades: integer(value.currentTrades, 'currentTrades'),
     language: oneOf(REVIEW_LANGUAGES, value.language, 'language'),
     createdAt: instant(value.createdAt, 'createdAt'),
     cached: flag(value.cached, 'cached'),
+    stale: flag(value.stale, 'stale'),
     quota: decodeAiQuota(value.quota),
   };
 }
