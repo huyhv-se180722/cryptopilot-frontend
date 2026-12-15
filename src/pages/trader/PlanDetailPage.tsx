@@ -35,6 +35,8 @@ import {
   usePositionUpdates,
 } from '../../features/trading-plan/hooks/use-plans';
 import { pairLabel } from '../../utils/pair-label';
+import { useMySharedPlanPost } from '../../features/community/hooks/use-community';
+import { SharedPlanPostLink } from '../../features/community/components/SharedPlanPostLink';
 import type { ChartCapture } from '../../features/chart/components/AnalysisChart';
 import {
   canvasFile,
@@ -73,6 +75,10 @@ export function PlanDetailPage() {
   const navigate = useNavigate();
   const capture = useRef<ChartCapture | null>(null);
   const [capturing, setCapturing] = useState(false);
+  // T-166: a shared plan opens its post instead of being shared again.
+  const sharedPost = useMySharedPlanPost(
+    plan && plan.status !== 'DRAFT' ? plan.id : null,
+  );
 
   async function share() {
     if (!plan) return;
@@ -131,11 +137,14 @@ export function PlanDetailPage() {
               <DirectionText direction={plan.direction} />
               <PlanStatusBadge status={plan.status} />
               <div className="ml-auto flex flex-wrap items-center gap-2">
-                {plan.status !== 'DRAFT' && (
+                {plan.status !== 'DRAFT' && sharedPost.data && (
+                  <SharedPlanPostLink postId={sharedPost.data} />
+                )}
+                {plan.status !== 'DRAFT' && !sharedPost.data && (
                   <Button
                     variant="secondary"
                     onClick={() => void share()}
-                    disabled={capturing}
+                    disabled={capturing || sharedPost.isPending}
                     title={copy.community.sharedPlan.shareHint}
                   >
                     {capturing ? (
