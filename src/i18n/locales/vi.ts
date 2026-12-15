@@ -1890,6 +1890,46 @@ export const vi: PartialCopy = {
     breachSTOP_WIDENED: 'Nới SL',
     breachLATE_ENTRY: 'Vào lệnh trễ',
     breachMANUAL_CLOSE: 'Đóng tay',
+    lessonAFTER_LOSS:
+      '{trades} lệnh vào ngay sau một lệnh thua có kết quả trung bình {r}R, {baseline}.',
+    ruleAFTER_LOSS:
+      'Quy tắc nên thử: sau một lệnh thua, tạm dừng và xem lại plan tiếp theo rồi mới vào lệnh.',
+    lessonTrades: 'Xem các lệnh này',
+    lessonNames: {
+      NO_STOP_LOSS: 'Không đặt SL',
+      STOP_WIDENED: 'Nới SL',
+      LATE_ENTRY: 'Vào lệnh trễ',
+      MANUAL_CLOSE: 'Đóng tay',
+      LOSS_BEYOND_STOP: 'Lỗ vượt SL',
+      AFTER_LOSS: 'Vào lệnh ngay sau lệnh thua',
+    },
+    verdictPrevious: 'Kỳ trước ({from} – {to}): {r}R trên {trades} lệnh',
+    verdictPreviousNoR:
+      'Kỳ trước ({from} – {to}): không có lệnh nào tính được R',
+    verdictBetter: 'tốt hơn',
+    verdictWorse: 'kém hơn',
+    afterLossTitle: 'Sau một lệnh thua',
+    afterLossHint:
+      'Các lệnh vào trong vòng {minutes} phút sau khi một lệnh thua của bạn đóng, so với các lệnh còn lại.',
+    afterLossSoon: 'Ngay sau lệnh thua',
+    afterLossOther: 'Các lệnh khác',
+    afterLossRisk:
+      'Rủi ro trung bình {after} USDT sau lệnh thua so với {other} USDT bình thường ({ratio}×).',
+    afterLossRiskNone: 'Chưa đủ lệnh có rủi ro để so sánh.',
+    edgesTitle: 'Lợi thế của bạn ở đâu?',
+    edgesHint:
+      'Các lệnh được chia theo bốn cách. Nhóm có ít hơn {min} lệnh thì quá ít để kết luận.',
+    edgesTabsLabel: 'Chia các lệnh theo',
+    edgesSetupScore: 'Setup score',
+    edgesDirection: 'Hướng',
+    edgesTimeframe: 'Khung thời gian',
+    edgesHour: 'Giờ vào lệnh (UTC+7)',
+    edgesGroup: 'Nhóm',
+    edgesFew: 'ít lệnh',
+    edgesEmpty:
+      'Không có lệnh nào có giá trị này: lệnh nhập tay không có setup score hay khung thời gian.',
+    edgesLONG: 'Long',
+    edgesSHORT: 'Short',
     insightsLockTitle: 'Tiền đã đi đâu và đúng plan so với không đúng plan',
     detailsToggle: 'Tất cả chỉ số',
     reviewTitle: 'AI đánh giá',
@@ -1917,6 +1957,9 @@ export const vi: PartialCopy = {
     resultAll: 'Mọi kết quả',
     tableCaption: 'Các lệnh của bạn',
     columnPair: 'Cặp',
+    lessonFilter:
+      'Các lệnh của bài học "{lesson}", kỳ tính theo ngày đóng lệnh như trang Hiệu suất.',
+    lessonFilterClear: 'Xem tất cả lệnh',
     columnMarket: 'Thị trường',
     columnDirection: 'Hướng',
     columnEntry: 'Giá vào',

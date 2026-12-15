@@ -158,6 +158,37 @@ describe('SCR-20 trading journal', () => {
     );
   });
 
+  it('D-172: lists the trades of a lesson, every source unless one is chosen, and clears it', async () => {
+    const user = userEvent.setup();
+    const journal = service();
+    await open(
+      journal,
+      '/journal?lesson=AFTER_LOSS&from=2026-11-01&to=2026-11-30',
+    );
+    await screen.findByRole('table');
+    expect(journal.list).toHaveBeenLastCalledWith(
+      {
+        page: 1,
+        pageSize: 10,
+        source: 'ALL',
+        from: '2026-11-01',
+        to: '2026-12-01',
+        lesson: 'AFTER_LOSS',
+      },
+      expect.anything(),
+    );
+    expect(screen.getByRole('status').textContent).toContain(
+      'Trades of the lesson "Soon after a loss"',
+    );
+    await user.click(screen.getByRole('button', { name: 'Show every trade' }));
+    await waitFor(() =>
+      expect(journal.list).toHaveBeenLastCalledWith(
+        { page: 1, pageSize: 10, from: '2026-11-01', to: '2026-12-01' },
+        expect.anything(),
+      ),
+    );
+  });
+
   it('ignores filter values the page does not offer', async () => {
     const journal = service();
     await open(journal, '/journal?source=ALL&result=MAYBE&from=yesterday');

@@ -283,6 +283,65 @@ describe('performance insights (D-169)', () => {
     expect(insights.lessonsHidden).toBe(2);
   });
 
+  it('D-172: reads the previous period, the trades after a loss and the edge groups', () => {
+    const group = {
+      trades: 2,
+      wins: 1,
+      losses: 1,
+      winRate: '0.50000000',
+      netPnl: '3.00000000',
+      tradesWithR: 2,
+      expectancyR: '0.25000000',
+    };
+    const insights = decodePerformanceInsights({
+      ...INSIGHTS,
+      previous: {
+        from: '2026-10-01',
+        to: '2026-10-31',
+        verdict: { ...INSIGHTS.verdict, expectancyR: null },
+      },
+      afterLoss: {
+        windowMinutes: 60,
+        soonAfterLoss: group,
+        otherTrades: group,
+        averageRiskAfterLoss: '7.50000000',
+        averageRiskOtherwise: null,
+        riskRatio: null,
+      },
+      edges: {
+        setupScore: [{ key: '60-79', figures: group }],
+        direction: [],
+        timeframe: [{ key: '4h', figures: group }],
+        hour: [],
+      },
+      lessons: [{ ...INSIGHTS.lessons[0], code: 'AFTER_LOSS' }],
+    });
+    expect(insights.previous?.to).toBe('2026-10-31');
+    expect(insights.previous?.verdict.expectancyR).toBeNull();
+    expect(insights.afterLoss?.averageRiskAfterLoss).toBe('7.50000000');
+    expect(insights.afterLoss?.riskRatio).toBeNull();
+    expect(insights.edges?.setupScore[0]?.figures.expectancyR).toBe(
+      '0.25000000',
+    );
+    expect(insights.edges?.timeframe[0]?.key).toBe('4h');
+    expect(insights.lessons[0]?.code).toBe('AFTER_LOSS');
+    expect(decodePerformanceInsights(INSIGHTS).edges).toBeNull();
+  });
+
+  it('D-172: refuses an edge group without its figures', () => {
+    expect(() =>
+      decodePerformanceInsights({
+        ...INSIGHTS,
+        edges: {
+          setupScore: [{ key: '0-39' }],
+          direction: [],
+          timeframe: [],
+          hour: [],
+        },
+      }),
+    ).toThrow();
+  });
+
   it('refuses a lesson code it does not know', () => {
     expect(() =>
       decodePerformanceInsights({

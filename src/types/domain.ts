@@ -786,7 +786,8 @@ export interface PerformanceBreakdownRow {
 /** A way a closed trade left its plan (D-169). */
 export type PerformanceBreach =
   'NO_STOP_LOSS' | 'STOP_WIDENED' | 'LATE_ENTRY' | 'MANUAL_CLOSE';
-export type PerformanceLessonCode = PerformanceBreach | 'LOSS_BEYOND_STOP';
+export type PerformanceLessonCode =
+  PerformanceBreach | 'LOSS_BEYOND_STOP' | 'AFTER_LOSS';
 /** What a lesson is compared with: the trades as planned, or 0R. */
 export type InsightBaseline = 'AS_PLANNED' | 'BREAKEVEN';
 /** Whether the Trader has an edge, and whether the sample can tell. */
@@ -857,6 +858,40 @@ export interface PerformanceInsights {
   lessonMinTrades: number;
   /** Lessons the plan leaves out. */
   lessonsHidden: number;
+  /** The period of the same length just before; null without `from` or on FREE. */
+  previous: InsightPrevious | null;
+  /** Null on FREE (D-172). */
+  afterLoss: InsightAfterLoss | null;
+  /** Null on FREE (D-172). */
+  edges: InsightEdges | null;
+}
+/** The verdict of the period just before the one shown (D-169 (1)). */
+export interface InsightPrevious {
+  from: string;
+  to: string;
+  verdict: InsightVerdict;
+}
+/** The trades entered soon after a loss against the others (D-172). */
+export interface InsightAfterLoss {
+  windowMinutes: number;
+  soonAfterLoss: InsightGroup;
+  otherTrades: InsightGroup;
+  averageRiskAfterLoss: Decimal | null;
+  averageRiskOtherwise: Decimal | null;
+  /** Above 1 when more was risked after a loss. */
+  riskRatio: Decimal | null;
+}
+/** One value of a dimension and its trades, e.g. `60-79`, `LONG`, `4h`, `08-12`. */
+export interface InsightEdge {
+  key: string;
+  figures: InsightGroup;
+}
+/** Where the edge is: by setup score band, direction, timeframe, hour of entry (UTC+7). */
+export interface InsightEdges {
+  setupScore: readonly InsightEdge[];
+  direction: readonly InsightEdge[];
+  timeframe: readonly InsightEdge[];
+  hour: readonly InsightEdge[];
 }
 /** One point of the AI performance review and the figures it cites (D-169 (5)). */
 export interface PerformanceReviewPoint {

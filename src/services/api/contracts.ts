@@ -87,6 +87,7 @@ import type {
   PerformanceBreakdownRow,
   PerformanceFilter,
   PerformanceInsights,
+  PerformanceLessonCode,
   PerformanceReview,
   PerformanceReviewLanguage,
   PerformanceSummary,
@@ -506,8 +507,11 @@ export interface JournalListRequest {
   status?: PositionStatus;
   pairId?: string;
   market?: MarketType;
-  /** R1-05: SIMULATED (plans), DEMO_ORDER or MANUAL; all when absent. */
-  source?: 'SIMULATED' | 'DEMO_ORDER' | 'MANUAL';
+  /**
+   * R1-05: SIMULATED (plans), DEMO_ORDER or MANUAL; all when absent. With a
+   * lesson the API reads absent as SIMULATED, so ALL is sent instead.
+   */
+  source?: 'SIMULATED' | 'DEMO_ORDER' | 'MANUAL' | 'ALL';
   /** First day counted, yyyy-MM-dd (UTC+7). */
   from?: string;
   /** First day no longer counted, yyyy-MM-dd (UTC+7). */
@@ -515,6 +519,8 @@ export interface JournalListRequest {
   /** By net P/L; only CLOSED trades match. */
   result?: 'WIN' | 'LOSS' | 'BREAKEVEN';
   strategyId?: string;
+  /** Only the closed trades this lesson counts, the period on exit (D-172). */
+  lesson?: PerformanceLessonCode;
   page: number;
   pageSize: number;
 }

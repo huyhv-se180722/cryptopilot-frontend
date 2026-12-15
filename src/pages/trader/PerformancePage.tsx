@@ -15,11 +15,14 @@ import {
 } from '../../features/journal/components/PerformanceCharts';
 import { PerformanceFilters } from '../../features/journal/components/PerformanceFilters';
 import {
+  InsightAfterLossCard,
   InsightDisciplineCard,
+  InsightEdgesCard,
   InsightLeaksCard,
   InsightLessonsCard,
   InsightVerdictCard,
 } from '../../features/journal/components/PerformanceInsights';
+import { lessonTradesPath } from '../../features/journal/model/journal-view';
 import { PerformanceAiReviewCard } from '../../features/journal/components/PerformanceAiReview';
 import { PerformanceLock } from '../../features/journal/components/PerformanceLock';
 import { filterErrors } from '../../features/journal/components/performance-errors';
@@ -142,11 +145,15 @@ export function PerformancePage() {
             ) : (
               <>
                 <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
-                  <InsightVerdictCard verdict={insights.data.verdict} />
+                  <InsightVerdictCard
+                    verdict={insights.data.verdict}
+                    previous={insights.data.previous}
+                  />
                   <InsightLessonsCard
                     lessons={insights.data.lessons}
                     hidden={insights.data.lessonsHidden}
                     minTrades={insights.data.lessonMinTrades}
+                    tradesOf={(code) => lessonTradesPath(filter, code)}
                   />
                 </div>
                 {insights.data.leaks && insights.data.discipline ? (
@@ -154,6 +161,15 @@ export function PerformancePage() {
                     <InsightLeaksCard leaks={insights.data.leaks} />
                     <InsightDisciplineCard
                       discipline={insights.data.discipline}
+                    />
+                  </div>
+                ) : null}
+                {insights.data.afterLoss && insights.data.edges ? (
+                  <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+                    <InsightAfterLossCard afterLoss={insights.data.afterLoss} />
+                    <InsightEdgesCard
+                      edges={insights.data.edges}
+                      minTrades={insights.data.lessonMinTrades}
                     />
                   </div>
                 ) : (

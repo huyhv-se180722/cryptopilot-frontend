@@ -1,10 +1,15 @@
 import type {
   EquityPoint,
+  InsightAfterLoss,
+  InsightEdge,
+  InsightEdges,
   InsightGroup,
   InsightLeak,
   InsightLeaks,
   InsightLesson,
   InsightDiscipline,
+  InsightPrevious,
+  InsightVerdict,
   PerformanceAdvanced,
   PerformanceBreach,
   PerformanceBreakdownRow,
@@ -136,6 +141,7 @@ const BREACHES: readonly PerformanceBreach[] = [
 const LESSONS: readonly PerformanceLessonCode[] = [
   ...BREACHES,
   'LOSS_BEYOND_STOP',
+  'AFTER_LOSS',
 ];
 
 function insightLeak(body: unknown, name: string): InsightLeak {
@@ -215,29 +221,83 @@ function insightLesson(item: unknown, index: number): InsightLesson {
 /** `GET /journal/performance/insights` (D-169). */
 export function decodePerformanceInsights(body: unknown): PerformanceInsights {
   const value = record(body);
-  const verdict = record(value.verdict, 'verdict');
   return {
     from: nullableText(value.from, 'from'),
     to: nullableText(value.to, 'to'),
-    verdict: {
-      trades: integer(verdict.trades, 'verdict.trades'),
-      tradesWithR: integer(verdict.tradesWithR, 'verdict.tradesWithR'),
-      minTrades: integer(verdict.minTrades, 'verdict.minTrades'),
-      enoughTrades: flag(verdict.enoughTrades, 'verdict.enoughTrades'),
-      winRate: nullableDecimal(verdict.winRate, 'verdict.winRate'),
-      averageWinR: nullableDecimal(verdict.averageWinR, 'verdict.averageWinR'),
-      averageLossR: nullableDecimal(
-        verdict.averageLossR,
-        'verdict.averageLossR',
-      ),
-      expectancyR: nullableDecimal(verdict.expectancyR, 'verdict.expectancyR'),
-      totalNetPnl: nullableDecimal(verdict.totalNetPnl, 'verdict.totalNetPnl'),
-    },
+    verdict: insightVerdict(value.verdict, 'verdict'),
     leaks: insightLeaks(value.leaks),
     discipline: insightDiscipline(value.discipline),
     lessons: list(value.lessons, 'lessons').map(insightLesson),
     lessonMinTrades: integer(value.lessonMinTrades, 'lessonMinTrades'),
     lessonsHidden: integer(value.lessonsHidden, 'lessonsHidden'),
+    previous: insightPrevious(value.previous),
+    afterLoss: insightAfterLoss(value.afterLoss),
+    edges: insightEdges(value.edges),
+  };
+}
+
+function insightVerdict(body: unknown, name: string): InsightVerdict {
+  const verdict = record(body, name);
+  return {
+    trades: integer(verdict.trades, name + '.trades'),
+    tradesWithR: integer(verdict.tradesWithR, name + '.tradesWithR'),
+    minTrades: integer(verdict.minTrades, name + '.minTrades'),
+    enoughTrades: flag(verdict.enoughTrades, name + '.enoughTrades'),
+    winRate: nullableDecimal(verdict.winRate, name + '.winRate'),
+    averageWinR: nullableDecimal(verdict.averageWinR, name + '.averageWinR'),
+    averageLossR: nullableDecimal(verdict.averageLossR, name + '.averageLossR'),
+    expectancyR: nullableDecimal(verdict.expectancyR, name + '.expectancyR'),
+    totalNetPnl: nullableDecimal(verdict.totalNetPnl, name + '.totalNetPnl'),
+  };
+}
+
+function insightPrevious(body: unknown): InsightPrevious | null {
+  if (body === null || body === undefined) return null;
+  const value = record(body, 'previous');
+  return {
+    from: text(value.from, 'previous.from'),
+    to: text(value.to, 'previous.to'),
+    verdict: insightVerdict(value.verdict, 'previous.verdict'),
+  };
+}
+
+function insightAfterLoss(body: unknown): InsightAfterLoss | null {
+  if (body === null || body === undefined) return null;
+  const value = record(body, 'afterLoss');
+  return {
+    windowMinutes: integer(value.windowMinutes, 'afterLoss.windowMinutes'),
+    soonAfterLoss: insightGroup(value.soonAfterLoss, 'soonAfterLoss'),
+    otherTrades: insightGroup(value.otherTrades, 'otherTrades'),
+    averageRiskAfterLoss: nullableDecimal(
+      value.averageRiskAfterLoss,
+      'averageRiskAfterLoss',
+    ),
+    averageRiskOtherwise: nullableDecimal(
+      value.averageRiskOtherwise,
+      'averageRiskOtherwise',
+    ),
+    riskRatio: nullableDecimal(value.riskRatio, 'riskRatio'),
+  };
+}
+
+function insightEdgeList(body: unknown, name: string): readonly InsightEdge[] {
+  return list(body, name).map((item, index) => {
+    const edge = record(item, `${name}[${index}]`);
+    return {
+      key: text(edge.key, `${name}[${index}].key`),
+      figures: insightGroup(edge.figures, `${name}[${index}].figures`),
+    };
+  });
+}
+
+function insightEdges(body: unknown): InsightEdges | null {
+  if (body === null || body === undefined) return null;
+  const value = record(body, 'edges');
+  return {
+    setupScore: insightEdgeList(value.setupScore, 'edges.setupScore'),
+    direction: insightEdgeList(value.direction, 'edges.direction'),
+    timeframe: insightEdgeList(value.timeframe, 'edges.timeframe'),
+    hour: insightEdgeList(value.hour, 'edges.hour'),
   };
 }
 
