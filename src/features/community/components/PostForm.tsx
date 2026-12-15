@@ -192,6 +192,16 @@ export function PostForm({
   ]);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [notice, setNotice] = useState<string | null>(null);
+  // T-166: a refusal of the whole post is shown above the form, while the
+  // Trader is at its button below; it is brought into view and focused, so
+  // it is seen and read out.
+  const noticeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const banner = noticeRef.current;
+    banner?.scrollIntoView?.({ block: 'center' });
+    banner?.focus({ preventScroll: true });
+  }, [notice]);
   const [pending, setPending] = useState(false);
   const imageInput = useRef<HTMLInputElement>(null);
   const videoInput = useRef<HTMLInputElement>(null);
@@ -391,7 +401,11 @@ export function PostForm({
 
   return (
     <form noValidate onSubmit={(e) => void submit(e)} className="grid gap-5">
-      {notice && <Banner tone="danger" title={notice} />}
+      {notice && (
+        <div ref={noticeRef} tabIndex={-1} className="outline-none">
+          <Banner tone="danger" title={notice} />
+        </div>
+      )}
       {official && (
         <div className="sm:max-w-xs">
           <Select

@@ -588,4 +588,29 @@ describe('D-165 a plan already shared opens its post (T-166)', () => {
       screen.queryByRole('link', { name: 'Share to community' }),
     ).toBeNull();
   });
+
+  it('brings the refusal of the post into view and focuses it', async () => {
+    const user = userEvent.setup();
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    await open(`/community/new?plan=${PLAN_ID}`, {
+      community: fakeCommunity({
+        create: vi.fn(async () => {
+          throw new ServiceError('refused', 'HTTP_ERROR', 409, {
+            status: 409,
+            code: 'PLAN_NOT_SHAREABLE',
+            messageCode: 'MSG66',
+            messageArgs: [],
+            fieldErrors: {},
+          });
+        }),
+      }),
+    });
+    await user.click(await screen.findByRole('button', { name: 'Publish' }));
+    const banner = await screen.findByRole('alert');
+    await waitFor(() =>
+      expect(banner.parentElement).toBe(document.activeElement),
+    );
+    expect(scrolled).toHaveBeenCalled();
+  });
 });
