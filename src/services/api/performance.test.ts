@@ -377,9 +377,11 @@ const REVIEW = {
   actions: [{ text: 'Keep the stop.', evidence: ['EXPECTANCY_R'] }],
   disclaimer: null,
   trades: 6,
+  currentTrades: 7,
   language: 'vi',
   createdAt: '2026-12-14T08:00:00Z',
   cached: true,
+  stale: true,
   quota: {
     limit: 100,
     used: 3,
@@ -397,6 +399,8 @@ describe('AI performance review (D-169 (5))', () => {
       'LESSON_STOP_WIDENED_AMOUNT',
     ]);
     expect(review.cached).toBe(true);
+    expect(review.stale).toBe(true);
+    expect(review.currentTrades).toBe(7);
     expect(review.quota.used).toBe(3);
     expect(review.disclaimer).toBeNull();
   });

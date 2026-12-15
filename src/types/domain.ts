@@ -907,11 +907,16 @@ export interface PerformanceReview {
   weaknesses: readonly PerformanceReviewPoint[];
   actions: readonly PerformanceReviewPoint[];
   disclaimer: string | null;
+  /** The closed trades it was written on. */
   trades: number;
+  /** The closed trades the filters count now (D-173). */
+  currentTrades: number;
   language: PerformanceReviewLanguage;
   createdAt: string;
-  /** Read back for the same filters and trades, without using the quota. */
+  /** Read back without using the quota; both languages come from one review (D-173). */
   cached: boolean;
+  /** The figures changed since it was written: writing it again would differ (D-173). */
+  stale: boolean;
   quota: AiQuota;
 }
 /** One day with an exit of `GET /journal/performance/equity-curve`. */
