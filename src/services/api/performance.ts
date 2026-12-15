@@ -22,6 +22,14 @@ const BREAKDOWN_PATHS: Record<PerformanceBreakdownKind, string> = {
 
 /** The AI review of the performance (D-169 (5)), under `/ai`. */
 const REVIEW = 'ai/performance-review';
+/**
+ * Writing a review waits for the AI Service: 60 seconds a call and the
+ * backend's client allows up to 130 seconds with its retry. Under the
+ * default 15 seconds the page would give up while the review was still
+ * being written (and its question counted), and a second click would pay
+ * for another one.
+ */
+const WRITE_REVIEW_TIMEOUT_MS = 140_000;
 
 /** Used while no API base URL is configured. */
 export function createPendingPerformanceService(): PerformanceService {
@@ -92,6 +100,7 @@ export function createHttpPerformanceService(
         path: REVIEW + query(filter) + '&language=' + language,
         method: 'POST',
         decode: decodePerformanceReview,
+        timeoutMs: WRITE_REVIEW_TIMEOUT_MS,
       }),
   };
 }

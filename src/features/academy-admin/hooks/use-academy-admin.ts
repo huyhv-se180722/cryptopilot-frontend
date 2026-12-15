@@ -37,7 +37,13 @@ export function useAdminLessons(
   });
 }
 
-/** One lesson for the editor, whatever its status. */
+/**
+ * One lesson for the editor, whatever its status. Never kept once the
+ * editor closes: an edit is made on the version the form opened from, and a
+ * cached copy, older than a save, publish or hide made since, would open the
+ * form on a stale version and the next save would be refused as an edit
+ * conflict (ACADEMY_EDIT_CONFLICT) though nobody else changed the lesson.
+ */
 export function useAdminLesson(id: string | null) {
   const { academyAdmin } = useServices();
   return useQuery({
@@ -45,6 +51,7 @@ export function useAdminLesson(id: string | null) {
     enabled: id !== null,
     queryFn: ({ signal }) => academyAdmin.article(id ?? '', signal),
     refetchOnWindowFocus: false,
+    gcTime: 0,
   });
 }
 

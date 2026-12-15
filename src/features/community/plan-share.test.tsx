@@ -302,6 +302,27 @@ describe('D-165 sharing a plan in a post (T-155)', () => {
     expect(vi.mocked(community.create).mock.calls[0]?.[0].planId).toBeFalsy();
   });
 
+  it('keeps what was written when the plan is removed', async () => {
+    const user = userEvent.setup();
+    await open(`/community/new?plan=${PLAN_ID}`);
+    const title = (await screen.findByLabelText('Title')) as HTMLInputElement;
+    await user.clear(title);
+    await user.type(title, 'My own title');
+    await user.type(screen.getByLabelText('Content'), ' and my notes');
+    await user.click(
+      screen.getByRole('button', { name: 'Do not share the plan' }),
+    );
+    expect(
+      screen.queryByRole('region', { name: 'This post shares your plan' }),
+    ).toBeNull();
+    expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe(
+      'My own title',
+    );
+    expect(
+      (screen.getByLabelText('Content') as HTMLTextAreaElement).value,
+    ).toContain('and my notes');
+  });
+
   it('shows MSG66 when the server refuses the share', async () => {
     const user = userEvent.setup();
     await open(`/community/new?plan=${PLAN_ID}`, {
