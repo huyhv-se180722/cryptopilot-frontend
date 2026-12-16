@@ -311,4 +311,23 @@ describe('guest-only screens', () => {
     );
     expect(await screen.findByText('Dashboard home')).toBeTruthy();
   });
+
+  it('send a trader whose session the browser kept from the landing page home (T-168)', async () => {
+    await renderRoutes(
+      guestRoutes(<h1>Guest landing</h1>, '/'),
+      '/',
+      fakeAuth({ restoreSession: async () => testTrader }),
+    );
+    expect(await screen.findByText('Dashboard home')).toBeTruthy();
+    expect(screen.queryByText('Guest landing')).toBeNull();
+  });
+
+  it('show the landing page to a guest', async () => {
+    await renderRoutes(
+      guestRoutes(<h1>Guest landing</h1>, '/'),
+      '/',
+      fakeAuth({ restoreSession: async () => null }),
+    );
+    expect(await screen.findByText('Guest landing')).toBeTruthy();
+  });
 });
