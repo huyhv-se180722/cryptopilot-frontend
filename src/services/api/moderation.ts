@@ -2,6 +2,12 @@ import type { ModerationService } from './contracts';
 import { integrationPending } from './errors';
 import type { HttpClient } from './http-client';
 import type {
+  CommentModerationAction,
+  CommentModerationCase,
+  CommentModerationResult,
+  CommentQueuePage,
+  CommentStatus,
+  ModeratedComment,
   ModerationAction,
   ModerationCase,
   ModerationQueueItem,
@@ -13,6 +19,7 @@ import type {
   ReportStatus,
 } from '../../types/domain';
 import {
+  decodeAuthor,
   decodePostDetail,
   decodePostPage,
   decodePostSummary,
@@ -54,6 +61,25 @@ const ACTIONS: readonly ModerationAction[] = [
   'BAN_USER',
 ];
 const POST_STATUSES: readonly PostStatus[] = ['PUBLISHED', 'HIDDEN', 'DELETED'];
+const COMMENT_STATUSES: readonly CommentStatus[] = [
+  'PUBLISHED',
+  'HIDDEN',
+  'DELETED',
+];
+const COMMENT_ACTIONS: readonly CommentModerationAction[] = [
+  'HIDE_COMMENT',
+  'REMOVE_COMMENT',
+  'DISMISS',
+  'WARN_USER',
+  'BAN_USER',
+];
+
+/** A text that may be empty (a removed comment keeps its row). */
+function anyText(value: unknown, name: string): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value !== 'string') throw new Error(name + ' must be a string');
+  return value;
+}
 
 function count(value: unknown, name: string): number {
   const n = integer(value, name);
@@ -120,6 +146,71 @@ export function decodeResult(body: unknown): ModerationResult {
   };
 }
 
+/**
+ * `/admin/comment-reports-queue/**` and `/admin/comments/{id}/restore`
+ * (D-125): `ModeratedCommentResponse`, `CommentQueueItemResponse`,
+ * `CommentModerationCaseResponse`, `CommentModerationDecisionResponse`.
+ */
+export function decodeModeratedComment(body: unknown): ModeratedComment {
+  const value = record(body, 'comment');
+  return {
+    id: text(value.id, 'comment.id'),
+    postId: text(value.postId, 'comment.postId'),
+    postTitle: anyText(value.postTitle, 'comment.postTitle'),
+    author: decodeAuthor(value.author),
+    content: anyText(value.content, 'comment.content'),
+    status: oneOf(COMMENT_STATUSES, value.status, 'comment.status'),
+    createdAt: instant(value.createdAt, 'comment.createdAt'),
+    updatedAt: instant(value.updatedAt, 'comment.updatedAt'),
+  };
+}
+
+export function decodeCommentQueuePage(body: unknown): CommentQueuePage {
+  const value = record(body);
+  return {
+    items: list(value.items, 'items').map((item) => {
+      const row = record(item, 'item');
+      return {
+        comment: decodeModeratedComment(row.comment),
+        reportCount: count(row.reportCount, 'reportCount'),
+        reasons: list(row.reasons, 'reasons').map((r) =>
+          oneOf(REASONS, r, 'reason'),
+        ),
+        firstReportedAt: instant(row.firstReportedAt, 'firstReportedAt'),
+        lastReportedAt: instant(row.lastReportedAt, 'lastReportedAt'),
+      };
+    }),
+    page: integer(value.page, 'page'),
+    pageSize: integer(value.pageSize, 'pageSize'),
+    total: count(value.total, 'total'),
+  };
+}
+
+export function decodeCommentCase(body: unknown): CommentModerationCase {
+  const value = record(body);
+  return {
+    comment: decodeModeratedComment(value.comment),
+    reports: list(value.reports, 'reports').map((report) => ({
+      ...decodeReport(report),
+      reportedContent: anyText(
+        record(report, 'report').reportedContent,
+        'reportedContent',
+      ),
+    })),
+  };
+}
+
+export function decodeCommentResult(body: unknown): CommentModerationResult {
+  const value = record(body);
+  return {
+    commentId: text(value.commentId, 'commentId'),
+    action: oneOf(COMMENT_ACTIONS, value.action, 'action'),
+    commentStatus: oneOf(COMMENT_STATUSES, value.commentStatus, 'status'),
+    resolvedReports: count(value.resolvedReports, 'resolvedReports'),
+    authorBanned: flag(value.authorBanned, 'authorBanned'),
+  };
+}
+
 /** Used while no API base URL is configured. */
 export function createPendingModerationService(): ModerationService {
   return {
@@ -129,6 +220,10 @@ export function createPendingModerationService(): ModerationService {
     post: async () => integrationPending(),
     hidden: async () => integrationPending(),
     restore: async () => integrationPending(),
+    commentQueue: async () => integrationPending(),
+    openComment: async () => integrationPending(),
+    decideComment: async () => integrationPending(),
+    restoreComment: async () => integrationPending(),
   };
 }
 
@@ -186,6 +281,35 @@ export function createHttpModerationService(
         path: 'admin/posts/' + id(postId) + '/restore',
         method: 'POST',
         decode: decodePostDetail,
+      }),
+    commentQueue: (page, pageSize, signal) =>
+      http.request({
+        path:
+          'admin/comment-reports-queue?' +
+          new URLSearchParams({
+            page: String(page),
+            pageSize: String(pageSize),
+          }).toString(),
+        decode: decodeCommentQueuePage,
+        ...withSignal(signal),
+      }),
+    openComment: (commentId) =>
+      http.request({
+        path: 'admin/comment-reports-queue/' + id(commentId),
+        decode: decodeCommentCase,
+      }),
+    decideComment: (commentId, action, note) =>
+      http.request({
+        path: 'admin/comment-reports-queue/' + id(commentId) + '/decision',
+        method: 'POST',
+        body: { action, note },
+        decode: decodeCommentResult,
+      }),
+    restoreComment: (commentId) =>
+      http.request({
+        path: 'admin/comments/' + id(commentId) + '/restore',
+        method: 'POST',
+        decode: decodeModeratedComment,
       }),
   };
 }

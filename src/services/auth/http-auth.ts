@@ -1,4 +1,4 @@
-import { ServiceError } from '../api/errors';
+import { isRefused, isTransient, rateLimitWaitMs } from '../api/errors';
 import type { HttpClient } from '../api/http-client';
 import type { Session } from '../../types/domain';
 import type { AuthService } from './contracts';
@@ -13,6 +13,11 @@ import { memorySessionStore, type SessionStore } from './session-store';
 import type { TokenSession } from './token-session';
 
 const AUTH = 'auth/';
+/** How many times a resume waits for a new rate-limit window. */
+const RESUME_WAITS = 3;
+
+const pause = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
  * HTTP adapter for the backend auth module (`/api/v1/auth/*`, `/me/password`;
@@ -43,6 +48,38 @@ export function createHttpAuthService(
       anonymous: true,
     });
 
+  /**
+   * The Trader's identity. The tokens are already good, so a profile that
+   * cannot be read for now (rate limit, server down) names the Trader by
+   * their email instead of ending the session; the top bar reads it later.
+   */
+  async function readIdentity(
+    email: string,
+  ): Promise<ReturnType<typeof decodeProfileIdentity>> {
+    try {
+      return await http.request({
+        path: 'me/profile',
+        decode: decodeProfileIdentity,
+      });
+    } catch (error) {
+      if (!isTransient(error) || !email) throw error;
+      return { email, displayName: email };
+    }
+  }
+
+  /** `POST /auth/refresh`, waiting out a rate limit: the session is still good. */
+  async function refreshSaved(refreshToken: string): Promise<DecodedSession> {
+    for (let waits = 0; ; waits++) {
+      try {
+        return await post('refresh', { refreshToken }, decodeSession);
+      } catch (error) {
+        const wait = rateLimitWaitMs(error);
+        if (wait === null || waits >= RESUME_WAITS) throw error;
+        await pause(wait);
+      }
+    }
+  }
+
   async function openSession(
     decoded: DecodedSession,
     email: string,
@@ -52,17 +89,15 @@ export function createHttpAuthService(
     try {
       const id = subjectOf(decoded.tokens.accessToken);
       // `/me/profile` is Trader-only (403 for an Admin, SRS 3.1.3).
-      const identity =
+      const { profile, ...identity } =
         decoded.role === 'Trader'
-          ? await http.request({
-              path: 'me/profile',
-              decode: decodeProfileIdentity,
-            })
-          : { email, displayName: email };
+          ? await readIdentity(email)
+          : { email, displayName: email, profile: undefined };
       current = {
         user: { id, ...identity, role: decoded.role, status: 'active' },
         // No endpoint reports the plan yet (FEQ-02): gate nothing up front.
         entitlements: 'unknown',
+        ...(profile ? { profile: { data: profile, readAt: Date.now() } } : {}),
       };
       return current;
     } catch (error) {
@@ -81,15 +116,12 @@ export function createHttpAuthService(
     }
     let decoded: DecodedSession;
     try {
-      decoded = await post(
-        'refresh',
-        { refreshToken: saved.refreshToken },
-        decodeSession,
-      );
+      decoded = await refreshSaved(saved.refreshToken);
     } catch (error) {
-      // Refused (revoked, reused): forget it. Unreachable: keep it for
-      // the next start and report that restoring failed.
-      if (error instanceof ServiceError && error.code === 'HTTP_ERROR') {
+      // Refused (revoked, reused): forget it. Unreachable, failing or
+      // limiting the rate: keep it for the next start and report that
+      // restoring failed.
+      if (isRefused(error)) {
         store.clear();
         return null;
       }

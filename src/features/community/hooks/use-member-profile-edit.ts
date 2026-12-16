@@ -2,7 +2,11 @@ import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMutation } from '../../../hooks/use-mutation';
 import { useServices } from '../../../hooks/use-services';
-import type { CommunityProfileUpdate } from '../../../types/domain';
+import type {
+  CommunityProfileUpdate,
+  Session,
+  UserProfile,
+} from '../../../types/domain';
 import { COMMUNITY_KEY } from './use-community';
 
 const OWN_PROFILE_KEY = [...COMMUNITY_KEY, 'own-profile'] as const;
@@ -22,20 +26,27 @@ export function useOwnProfile(enabled: boolean) {
 }
 
 /**
- * The avatar of the signed-in account for the top bar. It shares the key of
+ * The own profile for the top bar (avatar and name). It shares the key of
  * the own profile, so saving an avatar (Profile tab or member page) shows the
- * new one there at once; `null` while loading, on error or without one.
+ * new one there at once; undefined while loading and on error. It starts
+ * from the profile the sign-in read, so a page load reads it once, not twice.
  */
-export function useOwnAvatarUrl(enabled: boolean): string | null {
+export function useTopBarProfile(
+  session: Session | null,
+): UserProfile | undefined {
   const { profile } = useServices();
-  const own = useQuery({
+  return useQuery({
     queryKey: OWN_PROFILE_KEY,
-    enabled,
+    enabled: session !== null,
     staleTime: 5 * 60_000,
-    retry: false,
     queryFn: ({ signal }) => profile.get(signal),
-  });
-  return own.data?.avatarUrl ?? null;
+    ...(session?.profile
+      ? {
+          initialData: session.profile.data,
+          initialDataUpdatedAt: session.profile.readAt,
+        }
+      : {}),
+  }).data;
 }
 
 /**

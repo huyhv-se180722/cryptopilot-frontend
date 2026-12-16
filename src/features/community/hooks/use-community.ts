@@ -66,6 +66,32 @@ export function useFeedPage(filter: FeedFilter, page: number, enabled = true) {
   });
 }
 
+/** The key of the caller's own post sharing a plan (T-166). */
+const PLAN_POST_KEY = [...COMMUNITY_KEY, 'plan-post'] as const;
+
+/**
+ * The id of the caller's own post that shares this plan, or null when it is
+ * not shared (D-165, T-166): a plan is shared by one post only, so its page
+ * links to that post instead of offering to share it again. A hidden post
+ * still holds the plan, and the MINE tab lists it.
+ */
+export function useMySharedPlanPost(planId: string | null | undefined) {
+  const { community } = useServices();
+  return useQuery({
+    queryKey: [...PLAN_POST_KEY, planId ?? ''],
+    enabled: Boolean(planId),
+    queryFn: async ({ signal }) => {
+      const found = await community.feed(
+        { tab: 'MINE', planId: planId ?? '', page: 1, pageSize: 1 },
+        signal,
+      );
+      // Only a post that does share this plan: a server without the
+      // filter answers every post of the caller.
+      return found.items.find((p) => p.plan?.planId === planId)?.id ?? null;
+    },
+  });
+}
+
 /** One numbered page of the team's official posts of a category (D-99). */
 export function useArticlesPage(
   category: OfficialCategory | undefined,
@@ -138,6 +164,15 @@ export function useMember(id: string) {
   return useQuery({
     queryKey: [...COMMUNITY_KEY, 'member', id],
     queryFn: ({ signal }) => community.member(id, signal),
+  });
+}
+
+/** How the plans a member shared went, for their page (D-165, D-171). */
+export function usePlanRecord(memberId: string) {
+  const { community } = useServices();
+  return useQuery({
+    queryKey: [...COMMUNITY_KEY, 'member', memberId, 'plan-record'],
+    queryFn: ({ signal }) => community.planRecord(memberId, signal),
   });
 }
 
@@ -409,6 +444,7 @@ export function useSavePost(id?: string) {
           ? await community.update(id, draft)
           : await community.create(draft);
         client.setQueryData(postKey(post.id), post);
+        void client.invalidateQueries({ queryKey: PLAN_POST_KEY });
         await client.invalidateQueries({ queryKey: FEED_KEY });
         return post;
       },
@@ -426,6 +462,7 @@ export function useDeletePost() {
       async (id: string) => {
         await community.remove(id);
         client.removeQueries({ queryKey: postKey(id) });
+        void client.invalidateQueries({ queryKey: PLAN_POST_KEY });
         await client.invalidateQueries({ queryKey: FEED_KEY });
       },
       [community, client],
@@ -485,6 +522,18 @@ export function useReportPost() {
   return useMutation(
     useCallback(
       (postId: string, report: PostReport) => community.report(postId, report),
+      [community],
+    ),
+  );
+}
+
+/** Reports a comment that is not the caller's (D-125). */
+export function useReportComment() {
+  const { community } = useServices();
+  return useMutation(
+    useCallback(
+      (commentId: string, report: PostReport) =>
+        community.reportComment(commentId, report),
       [community],
     ),
   );

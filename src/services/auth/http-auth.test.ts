@@ -321,6 +321,41 @@ describe('HTTP auth adapter', () => {
     expect(offline.getItem('cp-session')).toContain('refresh-9');
   });
 
+  it('keeps the session when a reload meets the rate limit', async () => {
+    const storage = fakeStorage();
+    storage.setItem(
+      'cp-session',
+      JSON.stringify({
+        refreshToken: 'refresh-9',
+        refreshTokenExpiresAt: LATER,
+        email: 'a@b.test',
+      }),
+    );
+    const limited = () =>
+      json(429, {
+        code: 'RATE_LIMITED',
+        messageCode: 'MSG50',
+        messageArgs: ['0.01'],
+      });
+    let refreshes = 0;
+    const { auth, tokens } = setup(
+      {
+        'auth/refresh': () =>
+          ++refreshes === 1 ? limited() : json(200, sessionBody(2)),
+        'me/profile': limited,
+      },
+      browserSessionStore(() => storage),
+    );
+    const session = await auth.restoreSession();
+    expect(refreshes).toBe(2);
+    expect(session?.user).toMatchObject({
+      email: 'a@b.test',
+      displayName: 'a@b.test',
+    });
+    expect(tokens.hasTokens()).toBe(true);
+    expect(storage.getItem('cp-session')).toContain('refresh-2');
+  });
+
   it('keeps nothing when the browser refuses storage', async () => {
     const blocked = () => {
       throw new DOMException('denied', 'SecurityError');

@@ -3,6 +3,7 @@ import { FormNotice } from '../../../components/feedback/FormNotice';
 import { Button } from '../../../components/ui/Button';
 import { Dialog } from '../../../components/ui/Dialog';
 import { Input } from '../../../components/ui/Input';
+import { Select } from '../../../components/ui/Select';
 import {
   fieldControlClass,
   fieldErrorClass,
@@ -16,9 +17,10 @@ import type {
   AiConfigurationDraft,
 } from '../../../types/domain';
 import { classNames } from '../../../utils/class-names';
+import { CHAT_MODELS, isOffered } from '../chat-models';
 import { useCreateAiConfiguration } from '../hooks/use-ai-admin';
+import { ChatModelOrder } from './ChatModelOrder';
 
-const MODEL = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const TEMPERATURE = /^(0(\.\d{1,2})?|1(\.0{1,2})?)$/;
 const PROMPT_MAX = 20_000;
 const DISCLAIMER_MAX = 500;
@@ -35,7 +37,10 @@ type Errors = Partial<Record<keyof Form, string>>;
 
 function fromVersion(version: AiConfiguration | null): Form {
   return {
-    modelName: version?.modelName ?? '',
+    modelName:
+      version && isOffered(version.modelName)
+        ? version.modelName
+        : CHAT_MODELS[0].id,
     systemPrompt: version?.systemPrompt ?? '',
     temperature: version?.temperature ?? '0.30',
     maxOutputTokens: String(version?.maxOutputTokens ?? 1024),
@@ -47,12 +52,6 @@ function fromVersion(version: AiConfiguration | null): Form {
 function check(form: Form, t: ReturnType<typeof useCopy>['aiAdmin']): Errors {
   const errors: Errors = {};
   const tokens = Number(form.maxOutputTokens);
-  if (form.modelName.trim() === '') errors.modelName = t.required;
-  else if (
-    form.modelName.trim().length > 100 ||
-    !MODEL.test(form.modelName.trim())
-  )
-    errors.modelName = t.badModel;
   if (form.systemPrompt.trim() === '') errors.systemPrompt = t.required;
   else if (form.systemPrompt.length > PROMPT_MAX)
     errors.systemPrompt = t.outOfRange;
@@ -100,7 +99,7 @@ export function AiConfigurationDialog({
     setErrors(found);
     if (Object.values(found).some(Boolean)) return;
     const draft: AiConfigurationDraft = {
-      modelName: form.modelName.trim(),
+      modelName: form.modelName,
       systemPrompt: form.systemPrompt.trim(),
       temperature: form.temperature.trim(),
       maxOutputTokens: Number(form.maxOutputTokens),
@@ -132,13 +131,18 @@ export function AiConfigurationDialog({
     >
       <div className="grid gap-3">
         {failure && <FormNotice tone="error">{failure}</FormNotice>}
-        <Input
+        <Select
           label={t.modelName}
-          hint={t.modelHint}
           value={form.modelName}
-          error={errors.modelName}
           onChange={(event) => set('modelName')(event.target.value)}
-        />
+        >
+          {CHAT_MODELS.map((model) => (
+            <option key={model.id} value={model.id}>
+              {model.name}
+            </option>
+          ))}
+        </Select>
+        <ChatModelOrder modelId={form.modelName} />
         <div>
           <label htmlFor={promptId} className={fieldLabelClass}>
             {t.systemPrompt}

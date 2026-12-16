@@ -139,6 +139,11 @@ export const adminNav: readonly AdminNavGroup[] = [
         labelKey: 'newsArticles',
         icon: FileText,
       },
+      {
+        to: '/admin/academy',
+        labelKey: 'academyLessons',
+        icon: GraduationCap,
+      },
     ],
   },
   {

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  ClipboardList,
   Heart,
   MessageSquare,
   MessagesSquare,
@@ -63,6 +64,7 @@ export function MemberActivity({
   const [searching, setSearching] = useState(query !== '');
   const labels: Record<MemberTab, string> = {
     posts: m.tabPosts,
+    plans: m.tabPlans,
     comments: m.tabComments,
     reactions: m.tabReactions,
   };
@@ -124,6 +126,13 @@ export function MemberActivity({
           query={query}
           actions={actions}
           onNewPost={onNewPost}
+        />
+      ) : tab === 'plans' ? (
+        <PlansTab
+          memberId={memberId}
+          page={page}
+          onPage={onPage}
+          actions={actions}
         />
       ) : tab === 'comments' ? (
         <CommentsTab memberId={memberId} page={page} onPage={onPage} />
@@ -258,6 +267,39 @@ function PostsTab({
             description={m.emptyPosts}
           />
         )
+      }
+    />
+  );
+}
+
+/** The member's posts that share a plan, each card with its outcome (D-165). */
+function PlansTab({
+  memberId,
+  page,
+  onPage,
+  actions,
+}: {
+  memberId: string;
+  page: number;
+  onPage: (page: number) => void;
+  actions: PostActions;
+}) {
+  const m = useCopy().community.member;
+  return (
+    <PostGrid
+      result={useFeedPage(
+        { tab: 'LATEST', author: memberId, withPlan: true },
+        page,
+      )}
+      page={page}
+      onPage={onPage}
+      actions={actions}
+      empty={
+        <EmptyState
+          icon={ClipboardList}
+          title={m.emptyTitle}
+          description={m.emptyPlans}
+        />
       }
     />
   );

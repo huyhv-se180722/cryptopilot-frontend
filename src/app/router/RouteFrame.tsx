@@ -3,6 +3,7 @@ import { IntegrationBanner } from '../../components/layout/IntegrationBanner';
 import type { CSSProperties } from 'react';
 import { useCopy } from '../../hooks/use-copy';
 import { useIntegrationMode } from '../../hooks/use-integration-mode';
+import { RateLimitNotice } from '../../components/layout/RateLimitNotice';
 import { DocumentTitle } from './DocumentTitle';
 import { SessionExpiredDialog } from '../../features/auth/components/SessionExpiredDialog';
 import { MarketStatusBanner } from '../../features/market-status/components/MarketStatusBanner';
@@ -29,6 +30,7 @@ export function RouteFrame() {
       </a>
       <IntegrationBanner />
       <MarketStatusBanner />
+      <RateLimitNotice />
       <Outlet />
       <SessionExpiredDialog />
     </div>

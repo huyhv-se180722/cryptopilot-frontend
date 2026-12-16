@@ -14,11 +14,22 @@ import {
   PerformanceBreakdowns,
 } from '../../features/journal/components/PerformanceCharts';
 import { PerformanceFilters } from '../../features/journal/components/PerformanceFilters';
+import {
+  InsightAfterLossCard,
+  InsightDisciplineCard,
+  InsightEdgesCard,
+  InsightLeaksCard,
+  InsightLessonsCard,
+  InsightVerdictCard,
+} from '../../features/journal/components/PerformanceInsights';
+import { lessonTradesPath } from '../../features/journal/model/journal-view';
+import { PerformanceAiReviewCard } from '../../features/journal/components/PerformanceAiReview';
 import { PerformanceLock } from '../../features/journal/components/PerformanceLock';
 import { filterErrors } from '../../features/journal/components/performance-errors';
 import { usePairOptions } from '../../features/journal/hooks/use-pair-options';
 import {
   usePerformanceBreakdown,
+  usePerformanceInsights,
   usePerformanceSummary,
 } from '../../features/journal/hooks/use-performance';
 import {
@@ -33,9 +44,11 @@ import { errorText, messageText } from '../../i18n/messages';
 import { businessDay } from '../../utils/business-day';
 
 /**
- * Performance dashboard (SCR-23, UC-25, BR-41, BR-42, BR-62): what every
- * plan sees, then the metrics, curve and breakdowns of PRO and PREMIUM.
- * FREE never calls those four reads; a refused one still shows the lock.
+ * Performance dashboard (SCR-23, UC-25, BR-41, BR-42, BR-62): first what
+ * the figures mean (D-169): the edge, what to fix first, where the money
+ * went and as planned vs off plan; then the key figures, the curve, every
+ * metric behind a toggle, and the breakdowns. FREE sees the verdict and one
+ * lesson, and never calls the four reads its plan does not open.
  */
 export function PerformancePage() {
   const copy = useCopy();
@@ -46,6 +59,7 @@ export function PerformancePage() {
   const access = useFeature('ADVANCED_PERFORMANCE');
   const filter = viewFilter(view, today, access !== 'locked');
   const summary = usePerformanceSummary(filter);
+  const insights = usePerformanceInsights(filter);
   const advanced = summary.data?.advanced;
   // An unknown plan waits for the server's answer on `advanced`.
   const advancedOn =
@@ -120,23 +134,70 @@ export function PerformancePage() {
         <EmptyState title={messageText(copy, 'MSG41')} />
       ) : (
         <div className="flex flex-col gap-4">
-          <PerformanceCards summary={summary.data} />
-          {/* The curve and the metrics side by side from 1280 px (T-139). */}
-          <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
-            {advancedOn ? (
-              <EquityCurveCard
-                filter={filter}
-                from={filter.from ?? summary.data.from}
+          <section aria-label={p.insightsLabel} className="flex flex-col gap-4">
+            {insights.isPending ? (
+              <Skeleton className="h-40 w-full" />
+            ) : insights.isError ? (
+              <ErrorState
+                message={errorText(copy, insights.error)}
+                onRetry={() => void insights.refetch()}
               />
             ) : (
-              <PerformanceLock title={p.curveTitle} />
+              <>
+                <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+                  <InsightVerdictCard
+                    verdict={insights.data.verdict}
+                    previous={insights.data.previous}
+                  />
+                  <InsightLessonsCard
+                    lessons={insights.data.lessons}
+                    hidden={insights.data.lessonsHidden}
+                    minTrades={insights.data.lessonMinTrades}
+                    tradesOf={(code) => lessonTradesPath(filter, code)}
+                  />
+                </div>
+                {insights.data.leaks && insights.data.discipline ? (
+                  <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+                    <InsightLeaksCard leaks={insights.data.leaks} />
+                    <InsightDisciplineCard
+                      discipline={insights.data.discipline}
+                    />
+                  </div>
+                ) : null}
+                {insights.data.afterLoss && insights.data.edges ? (
+                  <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+                    <InsightAfterLossCard afterLoss={insights.data.afterLoss} />
+                    <InsightEdgesCard
+                      edges={insights.data.edges}
+                      minTrades={insights.data.lessonMinTrades}
+                    />
+                  </div>
+                ) : (
+                  <PerformanceLock title={p.insightsLockTitle} />
+                )}
+              </>
             )}
-            {summary.data.advanced ? (
+            <PerformanceAiReviewCard filter={filter} />
+          </section>
+          <PerformanceCards summary={summary.data} />
+          {advancedOn ? (
+            <EquityCurveCard
+              filter={filter}
+              from={filter.from ?? summary.data.from}
+            />
+          ) : (
+            <PerformanceLock title={p.curveTitle} />
+          )}
+          {summary.data.advanced ? (
+            <details className="group">
+              <summary className="mb-2 cursor-pointer text-sm font-medium text-fg-2">
+                {p.detailsToggle}
+              </summary>
               <PerformanceAdvancedCard advanced={summary.data.advanced} />
-            ) : (
-              <PerformanceLock title={p.advancedTitle} />
-            )}
-          </div>
+            </details>
+          ) : (
+            <PerformanceLock title={p.advancedTitle} />
+          )}
           {advancedOn ? (
             <PerformanceBreakdowns filter={filter} />
           ) : (

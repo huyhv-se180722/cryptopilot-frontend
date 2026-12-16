@@ -47,6 +47,8 @@ export type Entitlements = PlanEntitlements | 'unknown';
 export interface Session {
   user: User;
   entitlements: Entitlements;
+  /** The profile read to open the session, so the first screen need not read it again. */
+  profile?: { data: UserProfile; readAt: number };
 }
 /** A pair enabled by Admin on one market, in admin display order (BR-07). */
 export interface MarketPair {
@@ -781,6 +783,142 @@ export interface PerformanceBreakdownRow {
   profitFactor: Decimal | null;
   averageRealizedR: Decimal | null;
 }
+/** A way a closed trade left its plan (D-169). */
+export type PerformanceBreach =
+  'NO_STOP_LOSS' | 'STOP_WIDENED' | 'LATE_ENTRY' | 'MANUAL_CLOSE';
+export type PerformanceLessonCode =
+  PerformanceBreach | 'LOSS_BEYOND_STOP' | 'AFTER_LOSS';
+/** What a lesson is compared with: the trades as planned, or 0R. */
+export type InsightBaseline = 'AS_PLANNED' | 'BREAKEVEN';
+/** Whether the Trader has an edge, and whether the sample can tell. */
+export interface InsightVerdict {
+  trades: number;
+  tradesWithR: number;
+  minTrades: number;
+  enoughTrades: boolean;
+  /** 0 to 1. */
+  winRate: Decimal | null;
+  averageWinR: Decimal | null;
+  /** Negative. */
+  averageLossR: Decimal | null;
+  expectancyR: Decimal | null;
+  totalNetPnl: Decimal | null;
+}
+/** One measured leak; amount and R are 0 or more. */
+export interface InsightLeak {
+  trades: number;
+  amount: Decimal;
+  r: Decimal;
+}
+/** The waterfall: the net P/L and what leaked out of the plans' result. */
+export interface InsightLeaks {
+  netPnl: Decimal;
+  lateEntry: InsightLeak;
+  lossBeyondStop: InsightLeak;
+  givebackBeforeManualClose: InsightLeak;
+  /** 0 or more. */
+  fees: Decimal;
+  /** Signed: + received. */
+  funding: Decimal;
+}
+export interface InsightGroup {
+  trades: number;
+  wins: number;
+  losses: number;
+  winRate: Decimal | null;
+  netPnl: Decimal;
+  tradesWithR: number;
+  expectancyR: Decimal | null;
+}
+export interface InsightDiscipline {
+  asPlanned: InsightGroup;
+  offPlan: InsightGroup;
+  breaches: readonly { breach: PerformanceBreach; figures: InsightGroup }[];
+}
+/** A lesson; the screen words it from the code and the figures. */
+export interface InsightLesson {
+  code: PerformanceLessonCode;
+  trades: number;
+  expectancyR: Decimal | null;
+  baseline: InsightBaseline | null;
+  baselineR: Decimal | null;
+  impactR: Decimal | null;
+  /** Above 0. */
+  impactAmount: Decimal;
+}
+/** `GET /journal/performance/insights`; leaks and discipline null on FREE. */
+export interface PerformanceInsights {
+  from: string | null;
+  to: string | null;
+  verdict: InsightVerdict;
+  leaks: InsightLeaks | null;
+  discipline: InsightDiscipline | null;
+  /** The costliest first; FREE gets the first only. */
+  lessons: readonly InsightLesson[];
+  lessonMinTrades: number;
+  /** Lessons the plan leaves out. */
+  lessonsHidden: number;
+  /** The period of the same length just before; null without `from` or on FREE. */
+  previous: InsightPrevious | null;
+  /** Null on FREE (D-172). */
+  afterLoss: InsightAfterLoss | null;
+  /** Null on FREE (D-172). */
+  edges: InsightEdges | null;
+}
+/** The verdict of the period just before the one shown (D-169 (1)). */
+export interface InsightPrevious {
+  from: string;
+  to: string;
+  verdict: InsightVerdict;
+}
+/** The trades entered soon after a loss against the others (D-172). */
+export interface InsightAfterLoss {
+  windowMinutes: number;
+  soonAfterLoss: InsightGroup;
+  otherTrades: InsightGroup;
+  averageRiskAfterLoss: Decimal | null;
+  averageRiskOtherwise: Decimal | null;
+  /** Above 1 when more was risked after a loss. */
+  riskRatio: Decimal | null;
+}
+/** One value of a dimension and its trades, e.g. `60-79`, `LONG`, `4h`, `08-12`. */
+export interface InsightEdge {
+  key: string;
+  figures: InsightGroup;
+}
+/** Where the edge is: by setup score band, direction, timeframe, hour of entry (UTC+7). */
+export interface InsightEdges {
+  setupScore: readonly InsightEdge[];
+  direction: readonly InsightEdge[];
+  timeframe: readonly InsightEdge[];
+  hour: readonly InsightEdge[];
+}
+/** One point of the AI performance review and the figures it cites (D-169 (5)). */
+export interface PerformanceReviewPoint {
+  text: string;
+  /** Codes of the figures it rests on, e.g. `LESSON_STOP_WIDENED_AMOUNT`. */
+  evidence: readonly string[];
+}
+export type PerformanceReviewLanguage = 'vi' | 'en';
+/** `/ai/performance-review` (D-169 (5), PREMIUM). */
+export interface PerformanceReview {
+  summary: string;
+  strengths: readonly PerformanceReviewPoint[];
+  weaknesses: readonly PerformanceReviewPoint[];
+  actions: readonly PerformanceReviewPoint[];
+  disclaimer: string | null;
+  /** The closed trades it was written on. */
+  trades: number;
+  /** The closed trades the filters count now (D-173). */
+  currentTrades: number;
+  language: PerformanceReviewLanguage;
+  createdAt: string;
+  /** Read back without using the quota; both languages come from one review (D-173). */
+  cached: boolean;
+  /** The figures changed since it was written: writing it again would differ (D-173). */
+  stale: boolean;
+  quota: AiQuota;
+}
 /** One day with an exit of `GET /journal/performance/equity-curve`. */
 export interface EquityPoint {
   day: string;
@@ -938,6 +1076,56 @@ interface PostBase {
   updatedAt: ISODateTime;
   /** When the author last saved an edit, or null if never (OBS-5). */
   editedAt: ISODateTime | null;
+  /** The author's plan the post shares, or null (D-165). */
+  plan: SharedPlan | null;
+}
+/**
+ * Where a shared plan stands now (D-165): WAITING for its entry, OPEN once
+ * filled, CLOSED with its result, or ended without a fill.
+ */
+export type SharedPlanState =
+  'WAITING' | 'OPEN' | 'CLOSED' | 'CANCELLED' | 'EXPIRED' | 'INVALIDATED';
+/** When the plan was shared against its fill and close (D-165). */
+export type SharedWhen = 'BEFORE_FILL' | 'WHILE_OPEN' | 'AFTER_CLOSE';
+/** The live outcome of a shared plan, read on every request (D-165). */
+export interface SharedPlanOutcome {
+  state: SharedPlanState;
+  closeReason: PositionCloseReason | null;
+  /** Realized R after fees and funding, two places; null until closed. */
+  realizedR: Decimal | null;
+  /** The stop loss was moved away from the entry after the fill. */
+  stopWidened: boolean;
+  /** The stop loss or take profit was changed after the fill. */
+  levelsChanged: boolean;
+  sharedWhen: SharedWhen;
+  filledAt: ISODateTime | null;
+  closedAt: ISODateTime | null;
+}
+/**
+ * A plan as its post shares it (D-165): the levels and ratios frozen when it
+ * was shared, never an amount of money or a quantity, and its live outcome.
+ */
+export interface SharedPlan {
+  planId: string;
+  symbol: string;
+  market: MarketType;
+  direction: PlanDirection;
+  entryType: PlanEntryType;
+  entryPrice: Decimal;
+  stopLoss: Decimal;
+  takeProfit: Decimal;
+  invalidationPrice: Decimal | null;
+  riskPercent: Decimal | null;
+  leverage: number | null;
+  analysisTimeframe: string | null;
+  setupScoreAtPlan: Decimal | null;
+  setupScorePreset: string | null;
+  riskRewardRatio: Decimal;
+  netRiskReward: Decimal | null;
+  statusAtShare: PlanStatus;
+  activatedAt: ISODateTime | null;
+  sharedAt: ISODateTime;
+  outcome: SharedPlanOutcome;
 }
 /** A feed card (SCR-24): the start of the text and the first media. */
 export interface PostSummary extends PostBase {
@@ -965,6 +1153,10 @@ export interface FeedQuery {
   author?: string;
   /** Search in titles and texts, 2–100 characters (D-99). */
   q?: string;
+  /** Only posts that share a plan: a member's Plans tab (D-165). */
+  withPlan?: boolean;
+  /** Only the post that shares this plan; with MINE, whether it was shared (D-165, T-166). */
+  planId?: string;
   page: number;
   pageSize: number;
 }
@@ -984,6 +1176,8 @@ export interface PostDraft {
   sentiment?: PostSentiment | null;
   /** Set only on an official post, which only an Admin publishes (BR-61). */
   officialCategory?: OfficialCategory;
+  /** The author's plan to share, on a new post only (D-165). */
+  planId?: string | null;
 }
 /** An official post of the administration console (UC-44, BR-61). */
 export interface AnnouncementDraft extends PostDraft {
@@ -1047,6 +1241,8 @@ export interface MemberProfile {
   followedByMe: boolean;
   blockedByMe: boolean;
   me: boolean;
+  /** An administrator: neither followed nor blocked (D-125, TC_MEM_010). */
+  administrator: boolean;
   /** What the member wrote about themselves, or null (D-99). */
   bio: string | null;
   /** One https link the member gave, or null (D-99). */
@@ -1057,6 +1253,27 @@ export interface MemberProfile {
   influenceScore: number;
   /** Analytical Depth (D-125); 0 when they published nothing. */
   depthScore: number;
+}
+/**
+ * How the plans a member shared went (D-165, D-171), read now as each card
+ * shows it. Only plans shared before their trade closed count; those shared
+ * after are only `sharedAfterClose`. Counts and R only, never an amount.
+ */
+export interface SharedPlanRecord {
+  shared: number;
+  waiting: number;
+  open: number;
+  closed: number;
+  takeProfit: number;
+  stopLoss: number;
+  /** Closed by hand or liquidated. */
+  otherCloses: number;
+  /** Cancelled, expired or invalidated before a fill. */
+  notFilled: number;
+  closedWithR: number;
+  /** Decimal string, 2 places, or null with no closed plan with R. */
+  averageRealizedR: string | null;
+  sharedAfterClose: number;
 }
 /** A coin a member's posts talk about: Token Mentions on their page (D-99). */
 export interface TokenMention {
@@ -1143,6 +1360,52 @@ export interface ModerationReport {
 export interface ModerationCase {
   post: PostDetail;
   reports: readonly ModerationReport[];
+}
+/** A decision on the open reports of a comment (D-125). */
+export type CommentModerationAction =
+  'HIDE_COMMENT' | 'REMOVE_COMMENT' | 'DISMISS' | 'WARN_USER' | 'BAN_USER';
+export type CommentStatus = 'PUBLISHED' | 'HIDDEN' | 'DELETED';
+/** A comment as a moderator sees it, whatever its status (D-125). */
+export interface ModeratedComment {
+  id: string;
+  postId: string;
+  postTitle: string;
+  author: PostAuthor;
+  content: string;
+  status: CommentStatus;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+}
+/** One comment of the reported-comments queue with its open reports gathered. */
+export interface CommentQueueItem {
+  comment: ModeratedComment;
+  reportCount: number;
+  reasons: readonly ReportReason[];
+  firstReportedAt: ISODateTime;
+  lastReportedAt: ISODateTime;
+}
+export interface CommentQueuePage {
+  items: readonly CommentQueueItem[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+/** A report of a comment, with the text the comment had when reported. */
+export interface CommentModerationReport extends ModerationReport {
+  reportedContent: string;
+}
+/** A reported comment as a moderator opens it; its reports become REVIEWING. */
+export interface CommentModerationCase {
+  comment: ModeratedComment;
+  reports: readonly CommentModerationReport[];
+}
+export interface CommentModerationResult {
+  commentId: string;
+  action: CommentModerationAction;
+  commentStatus: CommentStatus;
+  resolvedReports: number;
+  /** True when this decision banned the author (not one banned before). */
+  authorBanned: boolean;
 }
 export interface ModerationResult {
   postId: string;
@@ -2095,6 +2358,63 @@ export interface AcademyProgress {
   publishedTotal: number;
   pathCompleted: number;
   pathTotal: number;
+}
+
+/** Where an Academy lesson stands for readers: only PUBLISHED is shown (T-114). */
+export type AcademyArticleStatus = 'DRAFT' | 'PUBLISHED' | 'HIDDEN';
+/** A row of the Academy console's lesson list, any status. */
+export interface AdminAcademyArticleSummary {
+  id: string;
+  slug: string;
+  title: string;
+  topicSlug: string;
+  topicName: string;
+  level: AcademyLevel;
+  status: AcademyArticleStatus;
+  sortOrder: number;
+  pathOrder: number | null;
+  publishedAt: ISODateTime | null;
+  updatedAt: ISODateTime;
+}
+export interface AdminAcademyArticlePage {
+  items: readonly AdminAcademyArticleSummary[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+/** What the Academy lesson form sends; `version` names the copy edited. */
+export interface AcademyArticleDraft {
+  topic: string;
+  slug: string;
+  title: string;
+  summary: string;
+  body: string;
+  level: AcademyLevel;
+  readingMinutes: number;
+  sortOrder: number;
+  pathOrder: number | null;
+  appLink: string | null;
+  coverImageUrl: string | null;
+  coverCredit: string | null;
+}
+/** A lesson as the editor opens it, whatever its status. */
+export interface AdminAcademyArticle extends AcademyArticleDraft {
+  id: string;
+  status: AcademyArticleStatus;
+  publishedAt: ISODateTime | null;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+  version: number;
+}
+/** A topic of the Academy console with its number of lessons. */
+export interface AdminAcademyTopic {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  sortOrder: number;
+  articles: number;
+  version: number;
 }
 
 /** Whether a pair is offered at all (UC-45); its markets switch on and off apart. */

@@ -201,6 +201,21 @@ export function JournalPage() {
           </>
         }
       />
+      {view.lesson && (
+        <p
+          role="status"
+          className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-primary-line bg-primary-soft px-4 py-2 text-sm text-fg"
+        >
+          {formatCopy(j.lessonFilter, { lesson: p.lessonNames[view.lesson] })}
+          <button
+            type="button"
+            onClick={() => update({ lesson: '', page: '' })}
+            className="text-xs font-semibold text-primary"
+          >
+            {j.lessonFilterClear}
+          </button>
+        </p>
+      )}
       <section
         aria-label={j.filtersLabel}
         className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-line bg-surface px-4 py-2.5"

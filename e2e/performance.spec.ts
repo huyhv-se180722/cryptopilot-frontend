@@ -13,7 +13,17 @@ test.describe('performance and journal (SCR-23, SCR-20)', () => {
     await signIn(page, ACCOUNTS.free);
     await open(page, '/performance');
     await expect(page.getByText('Total net P/L')).toBeVisible();
-    await expect(page.getByRole('link', { name: 'View plans' })).toHaveCount(3);
+    // Equity curve, advanced metrics and breakdowns, the leaks of the plan (T-162, PRO)
+    // and the AI review (T-163, PREMIUM).
+    await expect(page.getByRole('link', { name: 'View plans' })).toHaveCount(5);
+    await expect(
+      page.getByRole('heading', {
+        name: 'Where the money went and as planned vs off plan',
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'AI review' }),
+    ).toBeVisible();
     expect(await overflowsHorizontally(page)).toBe(false);
     noErrors();
   });

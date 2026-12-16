@@ -60,6 +60,15 @@ describe('TokenSession', () => {
     expect(ended).not.toHaveBeenCalled();
   });
 
+  it.each([429, 502])('keeps the session on a %i', async (status) => {
+    const session = new TokenSession(async () => {
+      throw new ServiceError('later', 'HTTP_ERROR', status);
+    });
+    session.set(pair(1));
+    expect(await session.refresh()).toBe('unavailable');
+    expect(session.accessToken()).toBe('access-1');
+  });
+
   it('renews about a minute before the access token expires', async () => {
     const renew = vi.fn(async () => pair(2, 30));
     const session = new TokenSession(renew);

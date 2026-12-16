@@ -740,7 +740,9 @@ describe('AI assistant screen (SCR-29, UC-35, UC-36, T-076)', () => {
     );
 
     expect(await screen.findByText('Câu hỏi cũ')).toBeTruthy();
-    expect(screen.getByText('Trợ lý AI có ở gói PRO và PREMIUM')).toBeTruthy();
+    expect(
+      screen.getByText('Trợ lý Crypto có ở gói PRO và PREMIUM'),
+    ).toBeTruthy();
     expect(
       screen.getByRole('link', { name: 'Xem các gói' }).getAttribute('href'),
     ).toBe('/subscription');
@@ -815,7 +817,7 @@ describe('floating chat for general questions', () => {
     );
 
     await user.click(
-      await screen.findByRole('button', { name: 'Hỏi nhanh trợ lý AI' }),
+      await screen.findByRole('button', { name: 'Hỏi nhanh trợ lý Crypto' }),
     );
     expect(
       screen.getByRole('dialog', { name: 'Hỏi nhanh CryptoPilot AI' }),
@@ -835,7 +837,7 @@ describe('floating chat for general questions', () => {
   it('opens when SCR-29 asks for it and closes with Escape', async () => {
     const user = userEvent.setup();
     await openBubble(aiService(PRO, { items: [] }));
-    await screen.findByRole('button', { name: 'Hỏi nhanh trợ lý AI' });
+    await screen.findByRole('button', { name: 'Hỏi nhanh trợ lý Crypto' });
 
     act(() => {
       window.dispatchEvent(new Event(OPEN_AI_BUBBLE_EVENT));
@@ -858,11 +860,11 @@ describe('floating chat for general questions', () => {
     );
 
     await user.click(
-      await screen.findByRole('button', { name: 'Hỏi nhanh trợ lý AI' }),
+      await screen.findByRole('button', { name: 'Hỏi nhanh trợ lý Crypto' }),
     );
 
     expect(
-      await screen.findByText('Trợ lý AI có ở gói PRO và PREMIUM'),
+      await screen.findByText('Trợ lý Crypto có ở gói PRO và PREMIUM'),
     ).toBeTruthy();
     expect(screen.queryByRole('textbox')).toBeNull();
   });
@@ -883,8 +885,13 @@ const ACTIVE: AiConfiguration = {
 const OLD: AiConfiguration = {
   ...ACTIVE,
   id: 'v0',
-  modelName: 'gemini-old',
+  modelName: 'claude-haiku-5.5',
   active: false,
+};
+const CLOSED: AiConfiguration = {
+  ...OLD,
+  id: 'v-closed',
+  modelName: 'gemini-old',
 };
 
 describe('AI configuration console (SCR-42, UC-50)', () => {
@@ -928,8 +935,13 @@ describe('AI configuration console (SCR-42, UC-50)', () => {
     await user.click(
       await screen.findByRole('button', { name: /New version/ }),
     );
-    const model = screen.getByLabelText('Model') as HTMLInputElement;
+    const model = screen.getByLabelText('Model') as HTMLSelectElement;
     expect(model.value).toBe('gemini-3.5-flash-lite');
+    expect([...model.options].map((option) => option.text)).toEqual([
+      'Gemini 3.5 Flash-Lite',
+      'Claude Haiku 5.5',
+    ]);
+    await user.selectOptions(model, 'Claude Haiku 5.5');
     const temperature = screen.getByLabelText('Temperature (0-1)');
     await user.clear(temperature);
     await user.type(temperature, '1.5');
@@ -943,9 +955,56 @@ describe('AI configuration console (SCR-42, UC-50)', () => {
 
     await waitFor(() => expect(created).toHaveLength(1));
     expect(created[0]).toMatchObject({
-      modelName: 'gemini-3.5-flash-lite',
+      modelName: 'claude-haiku-5.5',
       temperature: '0.5',
     });
+  });
+
+  it('shows the order the models are tried in, the free one always last', async () => {
+    const user = userEvent.setup();
+    await openConsole(adminService());
+    const steps = (region: HTMLElement) =>
+      within(region)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent);
+
+    expect(
+      steps(
+        await screen.findByRole('region', {
+          name: 'Order the models are tried in',
+        }),
+      ),
+    ).toEqual([
+      '1.Gemini 3.5 Flash-LitePaidAnswers every question',
+      '2.Claude Haiku 5.5PaidWhen the first one fails',
+      '3.Gemini 3.5 Flash-LiteFreeWhen both paid models fail, automatic',
+    ]);
+
+    await user.click(screen.getByRole('button', { name: /New version/ }));
+    const dialog = screen.getByRole('dialog');
+    await user.selectOptions(
+      within(dialog).getByLabelText('Model'),
+      'Claude Haiku 5.5',
+    );
+    expect(steps(within(dialog).getByRole('region'))).toEqual([
+      '1.Claude Haiku 5.5PaidAnswers every question',
+      '2.Gemini 3.5 Flash-LitePaidWhen the first one fails',
+      '3.Gemini 3.5 Flash-LiteFreeWhen both paid models fail, automatic',
+    ]);
+  });
+
+  it('keeps a version with a closed model as history, and starts a new one from an offered model', async () => {
+    const user = userEvent.setup();
+    await openConsole(
+      adminService({ list: async () => [{ ...CLOSED, active: true }, CLOSED] }),
+    );
+
+    expect(await screen.findByText('Model no longer offered')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Activate/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /New version/ }));
+    expect((screen.getByLabelText('Model') as HTMLSelectElement).value).toBe(
+      'gemini-3.5-flash-lite',
+    );
   });
 
   it('activates an older version after a confirmation', async () => {
@@ -961,14 +1020,14 @@ describe('AI configuration console (SCR-42, UC-50)', () => {
     );
 
     await user.click(
-      await screen.findByRole('button', { name: 'Activate gemini-old' }),
+      await screen.findByRole('button', { name: 'Activate Claude Haiku 5.5' }),
     );
     expect(activated).toEqual([]);
     await user.click(screen.getByRole('button', { name: 'Activate' }));
 
     await waitFor(() => expect(activated).toEqual(['v0']));
     expect(
-      screen.queryByRole('button', { name: 'Activate gemini-3.5-flash-lite' }),
+      screen.queryByRole('button', { name: 'Activate Gemini 3.5 Flash-Lite' }),
     ).toBeNull();
   });
 });

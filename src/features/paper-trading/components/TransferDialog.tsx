@@ -18,15 +18,33 @@ import {
   isPositive,
   toStep,
 } from '../../../utils/decimal-math';
+import { useFuturesAccount } from '../../futures-trading/hooks/use-futures';
 import { usePaperActions, usePaperWallet } from '../hooks/use-paper-orders';
 
 const other = (wallet: PaperWalletType): PaperWalletType =>
   wallet === 'SPOT' ? 'FUTURES' : 'SPOT';
 
 /**
+ * What may leave the wallet: its free USDT, and out of Futures also at most
+ * the account's maxWithdrawAmount, which the backend checks (TR-18). Unknown
+ * yet, nothing may leave Futures.
+ */
+function limitOf(
+  from: PaperWalletType,
+  walletFree: string,
+  withdrawable: string | undefined,
+): string {
+  if (from === 'SPOT') return walletFree;
+  if (withdrawable === undefined || compare(withdrawable, '0') <= 0) return '0';
+  return compare(withdrawable, walletFree) < 0 ? withdrawable : walletFree;
+}
+
+/**
  * Transfer USDT between the demo Spot and Futures wallets (TR-04, the
  * exchange's transfer dialog): from / to with a swap, the amount with
- * Max, checked against the free balance. The idempotency key is kept
+ * Max, checked against what may leave the wallet: the free Spot balance,
+ * or the Futures account's maxWithdrawAmount (TR-18: margin in use and
+ * unrealized profit stay), as the backend checks it. The idempotency key is kept
  * when the same transfer is sent again after a failure.
  */
 export function TransferDialog({
@@ -46,9 +64,16 @@ export function TransferDialog({
   const [notice, setNotice] = useState<string | null>(null);
   const sent = useRef<{ key: string; id: string } | null>(null);
   const source = usePaperWallet(from);
-  const free =
+  const futures = useFuturesAccount(open && from === 'FUTURES');
+  const walletFree =
     source.data?.balances.find((balance) => balance.asset === 'USDT')?.free ??
     '0';
+  const free = limitOf(from, walletFree, futures.data?.maxWithdrawAmount);
+  /**
+   * Max was the last thing to set the amount. Out of Futures the limit moves
+   * with the mark price, so Max is read again when the transfer is sent.
+   */
+  const maxed = useRef(false);
 
   const trimmed = amount.trim();
   const problem =
@@ -62,6 +87,7 @@ export function TransferDialog({
 
   const close = () => {
     setAmount('');
+    maxed.current = false;
     setShown(false);
     setNotice(null);
     sent.current = null;
@@ -71,8 +97,28 @@ export function TransferDialog({
   async function submit(event: FormEvent) {
     event.preventDefault();
     setShown(true);
-    if (problem) return;
-    const value = toStep(trimmed, '0.00000001', 'down');
+    let value: string;
+    if (from === 'FUTURES') {
+      // The limit as it is now: unrealized PnL has moved it since it was read.
+      const fresh = await futures.refetch();
+      const limit = limitOf(
+        from,
+        walletFree,
+        fresh.data?.maxWithdrawAmount ?? undefined,
+      );
+      if (maxed.current) {
+        value = toStep(limit, '0.01', 'down');
+        setAmount(trimDecimal(value, 0));
+        if (!isPositive(value)) return;
+      } else {
+        if (problem) return;
+        if (compare(trimmed, limit) > 0) return;
+        value = toStep(trimmed, '0.00000001', 'down');
+      }
+    } else {
+      if (problem) return;
+      value = toStep(trimmed, '0.00000001', 'down');
+    }
     const key = `${from}:${value}`;
     if (sent.current?.key !== key)
       sent.current = { key, id: 'web-' + crypto.randomUUID() };
@@ -89,12 +135,13 @@ export function TransferDialog({
         }),
       });
       close();
-    } else if (result.status === 'error')
-      setNotice(
-        problemOf(result.error)?.code === 'PAPER_INSUFFICIENT_BALANCE'
-          ? p.insufficientServer
-          : errorText(copy, result.error),
-      );
+    } else if (result.status === 'error') {
+      const short =
+        problemOf(result.error)?.code === 'PAPER_INSUFFICIENT_BALANCE';
+      // The limit moved: show the one that holds now.
+      if (short && from === 'FUTURES') void futures.refetch();
+      setNotice(short ? p.insufficientServer : errorText(copy, result.error));
+    }
   }
 
   const label = (wallet: PaperWalletType) =>
@@ -123,6 +170,7 @@ export function TransferDialog({
             onClick={() => {
               setFrom(other(from));
               setNotice(null);
+              maxed.current = false;
             }}
           />
           <div className="flex-1">
@@ -146,12 +194,23 @@ export function TransferDialog({
             onValueChange={(value) => {
               setAmount(value);
               setNotice(null);
+              maxed.current = false;
             }}
           />
           <button
             type="button"
             className={buttonClassName('secondary', 'md', 'mb-5')}
-            onClick={() => setAmount(trimDecimal(free, 0))}
+            onClick={() => {
+              // Out of Futures two digits, rounded down: the limit moves.
+              setAmount(
+                trimDecimal(
+                  from === 'FUTURES' ? toStep(free, '0.01', 'down') : free,
+                  0,
+                ),
+              );
+              setNotice(null);
+              maxed.current = true;
+            }}
           >
             {p.transferMax}
           </button>

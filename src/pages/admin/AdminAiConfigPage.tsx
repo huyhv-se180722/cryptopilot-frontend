@@ -7,7 +7,9 @@ import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { Table, type Column } from '../../components/ui/Table';
+import { isOffered, modelName } from '../../features/ai-admin/chat-models';
 import { AiConfigurationDialog } from '../../features/ai-admin/components/AiConfigurationDialog';
+import { ChatModelOrder } from '../../features/ai-admin/components/ChatModelOrder';
 import {
   useActivateAiConfiguration,
   useAiConfigurations,
@@ -20,12 +22,14 @@ import type { AiConfiguration } from '../../types/domain';
 import { formatInstantLocal } from '../../utils/instant-format';
 
 /**
- * SCR-42 AI Configuration (SRS 3.11.7, UC-50): the versions of the model,
- * system prompt, temperature, output tokens and disclaimer, the newest
- * first. A new version starts from the active one and is saved inactive;
- * activating it deactivates the previous, which stays as history. Every
- * change is audited by the backend (BR-57). No Figma frame: the layout
- * follows SCR-41.
+ * SCR-42 AI Configuration (SRS 3.11.7, UC-50): the versions of the AI
+ * chat's model, system prompt, temperature, output tokens and disclaimer,
+ * the newest first, and the order the active one tries the models in. The
+ * news summaries have their own settings on the server. A new version
+ * starts from the active one and is saved inactive; activating it
+ * deactivates the previous, which stays as history. Every change is
+ * audited by the backend (BR-57). No Figma frame: the layout follows
+ * SCR-41.
  */
 export function AdminAiConfigPage() {
   const copy = useCopy();
@@ -52,9 +56,7 @@ export function AdminAiConfigPage() {
     {
       id: 'model',
       header: t.colModel,
-      render: (v) => (
-        <span className="font-mono text-xs text-fg">{v.modelName}</span>
-      ),
+      render: (v) => <span className="text-fg">{modelName(v.modelName)}</span>,
     },
     {
       id: 'temperature',
@@ -90,16 +92,19 @@ export function AdminAiConfigPage() {
           <Button
             size="sm"
             variant="secondary"
-            aria-label={t.view + ' ' + v.modelName}
+            aria-label={t.view + ' ' + modelName(v.modelName)}
             onClick={() => setViewing(v)}
           >
             <Eye size={14} aria-hidden="true" />
             {t.view}
           </Button>
-          {!v.active && (
+          {!v.active && !isOffered(v.modelName) && (
+            <span className="text-xs text-muted">{t.notOffered}</span>
+          )}
+          {!v.active && isOffered(v.modelName) && (
             <Button
               size="sm"
-              aria-label={t.activate + ' ' + v.modelName}
+              aria-label={t.activate + ' ' + modelName(v.modelName)}
               onClick={() => setActivating(v)}
             >
               {t.activate}
@@ -145,6 +150,11 @@ export function AdminAiConfigPage() {
           </Button>
         }
       />
+      {active && (
+        <div className="mb-4">
+          <ChatModelOrder modelId={active.modelName} />
+        </div>
+      )}
       {body}
       {creating && (
         <AiConfigurationDialog
@@ -160,7 +170,9 @@ export function AdminAiConfigPage() {
       <Dialog
         open={viewing !== null}
         onOpenChange={(next) => !next && setViewing(null)}
-        title={formatCopy(t.viewTitle, { model: viewing?.modelName ?? '' })}
+        title={formatCopy(t.viewTitle, {
+          model: viewing ? modelName(viewing.modelName) : '',
+        })}
         size="lg"
         footer={
           <Button variant="secondary" onClick={() => setViewing(null)}>

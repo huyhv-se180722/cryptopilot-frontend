@@ -25,7 +25,7 @@ import {
   useFuturesBrackets,
   useFuturesPositionMode,
   useFuturesPositions,
-  useFuturesPush,
+  useMarginCalls,
   useFuturesSymbolConfig,
 } from '../../features/futures-trading/hooks/use-futures';
 import { useFuturesChartLines } from '../../features/futures-trading/hooks/use-futures-chart-lines';
@@ -46,7 +46,6 @@ import { PaperNav } from '../../features/paper-trading/components/PaperNav';
 import type { PickedPrice } from '../../features/paper-trading/model/spot-order';
 import { TradePanel } from '../../features/paper-trading/components/TradePanel';
 import { usePaperAccount } from '../../features/paper-trading/hooks/use-paper-account';
-import { usePaperPush } from '../../features/paper-trading/hooks/use-paper-orders';
 import { useTradeTimeframe } from '../../features/paper-trading/hooks/use-trade-timeframe';
 import { useWatchlist } from '../../features/watchlist/hooks/use-watchlist';
 import type { Decimal, MarketPair } from '../../types/domain';
@@ -106,7 +105,6 @@ function TradeFutures({
   rememberPair(pair.symbol);
 
   const account = usePaperAccount();
-  usePaperPush();
   const onMarginCall = useCallback(
     (event: Extract<FuturesAccountEvent, { kind: 'marginCall' }>) =>
       toast.show({
@@ -118,7 +116,7 @@ function TradeFutures({
       }),
     [toast, f],
   );
-  useFuturesPush(onMarginCall);
+  useMarginCalls(onMarginCall);
   const futuresAccount = useFuturesAccount();
   const positions = useFuturesPositions(null);
   const config = useFuturesSymbolConfig(pair.symbol);

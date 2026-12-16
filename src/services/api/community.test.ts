@@ -11,6 +11,7 @@ import {
   decodeInfluencers,
   decodePostDetail,
   decodePostPage,
+  decodeSharedPlan,
   decodeUploadForm,
   encodePostDraft,
 } from './community-dto';
@@ -231,6 +232,67 @@ describe('community decoders', () => {
       }).sentiment,
     ).toBe('BEARISH');
   });
+
+  it('D-165 sends planId only when a plan is shared', () => {
+    const draft = {
+      title: 'Title here',
+      content: 'Body',
+      market: null,
+      coins: [],
+      media: [],
+    };
+    expect(encodePostDraft(draft)).not.toHaveProperty('planId');
+    expect(encodePostDraft({ ...draft, planId: 'p-1' }).planId).toBe('p-1');
+  });
+
+  it('D-165 decodes a shared plan and its outcome, and no plan as null', () => {
+    const plan = {
+      planId: '0199a2c4-0000-7000-8000-00000000a1b2',
+      symbol: 'BTCUSDT',
+      market: 'FUTURES',
+      direction: 'SHORT',
+      entryType: 'LIMIT',
+      entryPrice: '62000.000000000000',
+      stopLoss: '63000.000000000000',
+      takeProfit: '59000.000000000000',
+      invalidationPrice: null,
+      riskPercent: '1.000000',
+      leverage: 5,
+      marginMode: 'ISOLATED',
+      analysisTimeframe: '4h',
+      setupScoreAtPlan: '72.00',
+      setupScorePreset: 'SWING v1',
+      riskRewardRatio: '3.00000000',
+      netRiskReward: '2.71000000',
+      statusAtShare: 'ACTIVE',
+      activatedAt: '2026-12-01T03:00:00Z',
+      sharedAt: '2026-12-01T04:00:00Z',
+      outcome: {
+        state: 'CLOSED',
+        closeReason: 'TAKE_PROFIT',
+        realizedR: '1.90',
+        stopWidened: false,
+        levelsChanged: true,
+        sharedWhen: 'WHILE_OPEN',
+        filledAt: '2026-12-01T05:00:00Z',
+        closedAt: '2026-12-02T05:00:00Z',
+      },
+    };
+    expect(decodeSharedPlan(plan)).toMatchObject({
+      market: 'futures',
+      leverage: 5,
+      netRiskReward: '2.71000000',
+      outcome: { state: 'CLOSED', realizedR: '1.90', levelsChanged: true },
+    });
+    expect(decodeSharedPlan(null)).toBeNull();
+    expect(
+      decodePostPage({ items: [SUMMARY], page: 1, pageSize: 20, total: 1 })
+        .items[0]?.plan,
+    ).toBeNull();
+    expect(() =>
+      decodeSharedPlan({ ...plan, outcome: { ...plan.outcome, state: 'WON' } }),
+    ).toThrow();
+  });
 });
 
 describe('media checks before an upload (BR-44)', () => {
@@ -351,6 +413,81 @@ describe('HTTP community adapter', () => {
       page: '2',
       pageSize: '20',
     });
+  });
+
+  it('D-165: asks only the posts sharing a plan for a member Plans tab', async () => {
+    const { community, calls } = setup({
+      items: [],
+      page: 1,
+      pageSize: 10,
+      total: 0,
+    });
+    await community.feed({
+      tab: 'LATEST',
+      author: 'm1',
+      withPlan: true,
+      page: 1,
+      pageSize: 10,
+    });
+    expect(calls[0]?.url.searchParams.get('withPlan')).toBe('true');
+    expect(calls[0]?.url.searchParams.get('author')).toBe('m1');
+  });
+
+  it('T-166: asks the own post sharing one plan with tab MINE and planId', async () => {
+    const { community, calls } = setup({
+      items: [],
+      page: 1,
+      pageSize: 1,
+      total: 0,
+    });
+    await community.feed({ tab: 'MINE', planId: 'p-1', page: 1, pageSize: 1 });
+    expect(Object.fromEntries(calls[0]?.url.searchParams ?? [])).toEqual({
+      tab: 'MINE',
+      planId: 'p-1',
+      page: '1',
+      pageSize: '1',
+    });
+  });
+
+  it('D-171: reads a member record of shared plans', async () => {
+    const { community, calls } = setup({
+      shared: 3,
+      waiting: 0,
+      open: 1,
+      closed: 2,
+      takeProfit: 1,
+      stopLoss: 1,
+      otherCloses: 0,
+      notFilled: 0,
+      closedWithR: 2,
+      averageRealizedR: '0.50',
+      sharedAfterClose: 1,
+    });
+    expect(await community.planRecord('m1')).toMatchObject({
+      shared: 3,
+      averageRealizedR: '0.50',
+      sharedAfterClose: 1,
+    });
+    expect(calls[0]?.url.pathname).toBe(
+      '/api/v1/community/members/m1/plan-record',
+    );
+  });
+
+  it('D-171: refuses a record with a negative count', async () => {
+    const { community } = setup({
+      shared: -1,
+      waiting: 0,
+      open: 0,
+      closed: 0,
+      takeProfit: 0,
+      stopLoss: 0,
+      otherCloses: 0,
+      notFilled: 0,
+      closedWithR: 0,
+      averageRealizedR: null,
+      sharedAfterClose: 0,
+    });
+    await expect(community.planRecord('m1')).rejects.toThrow();
   });
 
   it('likes and saves posts and likes comments as toggles (BR-45)', async () => {

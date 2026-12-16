@@ -1,4 +1,9 @@
 import type {
+  AcademyArticleDraft,
+  AcademyArticleStatus,
+  AdminAcademyArticle,
+  AdminAcademyArticlePage,
+  AdminAcademyTopic,
   AcademyArticle,
   AcademyArticlePage,
   AcademyArticleQuery,
@@ -62,6 +67,11 @@ import type {
   PostReport,
   OfficialCategory,
   AppNotification,
+  CommentModerationAction,
+  CommentModerationCase,
+  CommentModerationResult,
+  CommentQueuePage,
+  ModeratedComment,
   ModerationAction,
   ModerationCase,
   ModerationQueuePage,
@@ -76,6 +86,10 @@ import type {
   PerformanceBreakdownKind,
   PerformanceBreakdownRow,
   PerformanceFilter,
+  PerformanceInsights,
+  PerformanceLessonCode,
+  PerformanceReview,
+  PerformanceReviewLanguage,
   PerformanceSummary,
   Candle,
   CandleTimeframe,
@@ -155,6 +169,7 @@ import type {
   PairSettings,
   PairStatus,
   SystemSetting,
+  SharedPlanRecord,
   TokenMention,
   CommunityProfileUpdate,
   OpenInterestPoint,
@@ -492,8 +507,11 @@ export interface JournalListRequest {
   status?: PositionStatus;
   pairId?: string;
   market?: MarketType;
-  /** R1-05: SIMULATED (plans), DEMO_ORDER or MANUAL; all when absent. */
-  source?: 'SIMULATED' | 'DEMO_ORDER' | 'MANUAL';
+  /**
+   * R1-05: SIMULATED (plans), DEMO_ORDER or MANUAL; all when absent. With a
+   * lesson the API reads absent as SIMULATED, so ALL is sent instead.
+   */
+  source?: 'SIMULATED' | 'DEMO_ORDER' | 'MANUAL' | 'ALL';
   /** First day counted, yyyy-MM-dd (UTC+7). */
   from?: string;
   /** First day no longer counted, yyyy-MM-dd (UTC+7). */
@@ -501,6 +519,8 @@ export interface JournalListRequest {
   /** By net P/L; only CLOSED trades match. */
   result?: 'WIN' | 'LOSS' | 'BREAKEVEN';
   strategyId?: string;
+  /** Only the closed trades this lesson counts, the period on exit (D-172). */
+  lesson?: PerformanceLessonCode;
   page: number;
   pageSize: number;
 }
@@ -548,6 +568,31 @@ export interface PerformanceService {
     filter: PerformanceFilter,
     signal?: AbortSignal,
   ): Promise<readonly EquityPoint[]>;
+  /**
+   * Every plan (D-169): FREE gets the verdict and the first lesson, with
+   * `leaks` and `discipline` null.
+   */
+  insights(
+    filter: PerformanceFilter,
+    signal?: AbortSignal,
+  ): Promise<PerformanceInsights>;
+  /**
+   * The AI review already written for these filters, language and trades,
+   * or null (D-169 (5)); free. PREMIUM; others get 403 MSG29.
+   */
+  review(
+    filter: PerformanceFilter,
+    language: PerformanceReviewLanguage,
+    signal?: AbortSignal,
+  ): Promise<PerformanceReview | null>;
+  /**
+   * Writes the review for one question of the day's AI quota, or reads it
+   * back free (MSG30 when used up, MSG31 when it failed).
+   */
+  writeReview(
+    filter: PerformanceFilter,
+    language: PerformanceReviewLanguage,
+  ): Promise<PerformanceReview>;
 }
 /** What a reaction is on: a post (like, save) or a comment (like only). */
 export type ReactionTarget =
@@ -588,7 +633,14 @@ export interface CommunityService {
   editComment(id: string, content: string): Promise<PostComment>;
   removeComment(id: string): Promise<void>;
   report(postId: string, report: PostReport): Promise<void>;
+  /** Reports a comment that is not the caller's (D-125). */
+  reportComment(commentId: string, report: PostReport): Promise<void>;
   member(id: string, signal?: AbortSignal): Promise<MemberProfile>;
+  /**
+   * How the plans a member shared went (D-165, D-171); public, MSG41 as the
+   * member page.
+   */
+  planRecord(memberId: string, signal?: AbortSignal): Promise<SharedPlanRecord>;
   /** The coins a member's posts talk about, most posted first (D-99). */
   tokenMentions(
     memberId: string,
@@ -653,6 +705,46 @@ export interface NewsService {
   feed(query: NewsQuery, signal?: AbortSignal): Promise<NewsPage>;
   /** One article for its page in the app (D-125); a hidden one is not found. */
   article(id: string, signal?: AbortSignal): Promise<NewsArticleDetail>;
+}
+
+/**
+ * The Academy console (T-114), Admin only: lessons in every status, the
+ * lesson form (a new lesson is a draft; an edit names the version it was
+ * made on), publish, hide, delete of a lesson that is not published, and
+ * the topics with their number of lessons.
+ */
+export interface AcademyAdminService {
+  articles(
+    query: {
+      status?: AcademyArticleStatus;
+      topic?: string;
+      page: number;
+      pageSize: number;
+    },
+    signal?: AbortSignal,
+  ): Promise<AdminAcademyArticlePage>;
+  article(id: string, signal?: AbortSignal): Promise<AdminAcademyArticle>;
+  create(draft: AcademyArticleDraft): Promise<AdminAcademyArticle>;
+  update(
+    id: string,
+    draft: AcademyArticleDraft,
+    version: number,
+  ): Promise<AdminAcademyArticle>;
+  publish(id: string): Promise<AdminAcademyArticle>;
+  hide(id: string): Promise<AdminAcademyArticle>;
+  remove(id: string): Promise<void>;
+  topics(signal?: AbortSignal): Promise<readonly AdminAcademyTopic[]>;
+  removeTopic(id: string): Promise<void>;
+  /**
+   * Uploads a cover photo straight to the media storage with a form the
+   * backend signs, and gives the stored photo's address to send as
+   * `coverImageUrl`. Rejects with `CoverUploadError` for a file the storage
+   * would refuse or a failed upload.
+   */
+  uploadCover(
+    file: File,
+    onProgress?: (share: number) => void,
+  ): Promise<string>;
 }
 
 /**
@@ -736,6 +828,21 @@ export interface ModerationService {
     signal?: AbortSignal,
   ): Promise<PostPage>;
   restore(id: string): Promise<PostDetail>;
+  /** The comments with open reports, reported longest ago first (D-125). */
+  commentQueue(
+    page: number,
+    pageSize: number,
+    signal?: AbortSignal,
+  ): Promise<CommentQueuePage>;
+  /** Opens a reported comment; its open reports become REVIEWING. */
+  openComment(commentId: string): Promise<CommentModerationCase>;
+  decideComment(
+    commentId: string,
+    action: CommentModerationAction,
+    note: string | null,
+  ): Promise<CommentModerationResult>;
+  /** Shows a hidden comment again. */
+  restoreComment(commentId: string): Promise<ModeratedComment>;
 }
 
 /**

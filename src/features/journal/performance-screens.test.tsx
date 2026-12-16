@@ -5,7 +5,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { PerformancePage } from '../../pages/trader/PerformancePage';
 import { ServiceError } from '../../services/api/errors';
 import type { PerformanceService } from '../../services/api/contracts';
-import type { PerformanceAdvanced, Session } from '../../types/domain';
+import type {
+  PerformanceReview,
+  InsightGroup,
+  PerformanceAdvanced,
+  PerformanceInsights,
+  Session,
+} from '../../types/domain';
 import type {
   PerformanceBreakdownRow,
   PerformanceSummary,
@@ -41,6 +47,7 @@ const session = (features: readonly string[]): Session => ({
 });
 const FREE = session([]);
 const PRO = session(['ADVANCED_PERFORMANCE']);
+const PREMIUM = session(['ADVANCED_PERFORMANCE', 'AI_PERFORMANCE_CONTEXT']);
 
 const SUMMARY: PerformanceSummary = {
   from: null,
@@ -85,6 +92,194 @@ const ROW: PerformanceBreakdownRow = {
   averageRealizedR: null,
 };
 
+const GROUP: InsightGroup = {
+  trades: 0,
+  wins: 0,
+  losses: 0,
+  winRate: null,
+  netPnl: '0',
+  tradesWithR: 0,
+  expectancyR: null,
+};
+/** What FREE gets (D-169): the verdict and the costliest lesson. */
+const INSIGHTS: PerformanceInsights = {
+  from: null,
+  to: '2026-11-07',
+  verdict: {
+    trades: 4,
+    tradesWithR: 3,
+    minTrades: 20,
+    enoughTrades: false,
+    winRate: '0.66666667',
+    averageWinR: '1.20000000',
+    averageLossR: '-1.00000000',
+    expectancyR: '0.40000000',
+    totalNetPnl: '1234.50000000',
+  },
+  leaks: null,
+  discipline: null,
+  lessons: [
+    {
+      code: 'NO_STOP_LOSS',
+      trades: 5,
+      expectancyR: null,
+      baseline: null,
+      baselineR: null,
+      impactR: null,
+      impactAmount: '40.00000000',
+    },
+  ],
+  lessonMinTrades: 5,
+  lessonsHidden: 2,
+  previous: null,
+  afterLoss: null,
+  edges: null,
+};
+/** The repository's worked example: net −17, leaks 1, 5 and 7, fees 1. */
+const FULL_INSIGHTS: PerformanceInsights = {
+  ...INSIGHTS,
+  leaks: {
+    netPnl: '-17.00000000',
+    lateEntry: { trades: 1, amount: '1.00000000', r: '0.20000000' },
+    lossBeyondStop: { trades: 1, amount: '5.00000000', r: '1.00000000' },
+    givebackBeforeManualClose: {
+      trades: 1,
+      amount: '7.00000000',
+      r: '1.40000000',
+    },
+    fees: '1.00000000',
+    funding: '0.00000000',
+  },
+  discipline: {
+    asPlanned: {
+      ...GROUP,
+      trades: 2,
+      wins: 1,
+      losses: 1,
+      winRate: '0.50000000',
+      netPnl: '4.00000000',
+      tradesWithR: 2,
+      expectancyR: '0.40000000',
+    },
+    offPlan: { ...GROUP, trades: 4, netPnl: '-21.00000000' },
+    breaches: [
+      { breach: 'NO_STOP_LOSS', figures: GROUP },
+      {
+        breach: 'STOP_WIDENED',
+        figures: {
+          ...GROUP,
+          trades: 1,
+          losses: 1,
+          netPnl: '-10.00000000',
+          tradesWithR: 1,
+          expectancyR: '-2.00000000',
+        },
+      },
+      { breach: 'LATE_ENTRY', figures: GROUP },
+      { breach: 'MANUAL_CLOSE', figures: GROUP },
+    ],
+  },
+  lessons: [
+    {
+      code: 'STOP_WIDENED',
+      trades: 5,
+      expectancyR: '-1.50000000',
+      baseline: 'AS_PLANNED',
+      baselineR: '0.50000000',
+      impactR: '10.00000000',
+      impactAmount: '100.00000000',
+    },
+  ],
+  lessonsHidden: 0,
+  previous: {
+    from: '2026-10-01',
+    to: '2026-10-31',
+    verdict: {
+      trades: 10,
+      tradesWithR: 10,
+      minTrades: 20,
+      enoughTrades: false,
+      winRate: '0.40000000',
+      averageWinR: '1.00000000',
+      averageLossR: '-1.00000000',
+      expectancyR: '-0.20000000',
+      totalNetPnl: '-20.00000000',
+    },
+  },
+  afterLoss: {
+    windowMinutes: 60,
+    soonAfterLoss: {
+      ...GROUP,
+      trades: 3,
+      losses: 3,
+      winRate: '0',
+      netPnl: '-15.00000000',
+      tradesWithR: 3,
+      expectancyR: '-1.00000000',
+    },
+    otherTrades: { ...GROUP, trades: 3, netPnl: '-2.00000000' },
+    averageRiskAfterLoss: '7.50000000',
+    averageRiskOtherwise: '5.00000000',
+    riskRatio: '1.50000000',
+  },
+  edges: {
+    setupScore: [
+      {
+        key: '60-79',
+        figures: {
+          ...GROUP,
+          trades: 5,
+          wins: 3,
+          losses: 2,
+          winRate: '0.60000000',
+          netPnl: '12.00000000',
+          tradesWithR: 5,
+          expectancyR: '0.50000000',
+        },
+      },
+      { key: '0-39', figures: { ...GROUP, trades: 1, netPnl: '-5.00000000' } },
+    ],
+    direction: [
+      { key: 'LONG', figures: { ...GROUP, trades: 6, netPnl: '-17.00000000' } },
+    ],
+    timeframe: [],
+    hour: [],
+  },
+};
+
+const REVIEW: PerformanceReview = {
+  summary: 'Your expectancy is negative, mostly from widened stops.',
+  strengths: [
+    { text: 'You keep a stop on most trades.', evidence: ['TRADES'] },
+  ],
+  weaknesses: [
+    {
+      text: 'Widening the stop cost 24 USDT.',
+      evidence: ['LESSON_STOP_WIDENED_AMOUNT'],
+    },
+  ],
+  actions: [
+    { text: 'Never move a stop further away.', evidence: ['EXPECTANCY_R'] },
+    { text: 'Note why before any change.', evidence: ['TRADES'] },
+    { text: 'Check the expectancy weekly.', evidence: ['EXPECTANCY_R'] },
+  ],
+  disclaimer: 'For information only, not investment advice.',
+  trades: 6,
+  currentTrades: 6,
+  language: 'en',
+  createdAt: '2026-12-14T08:00:00Z',
+  cached: false,
+  stale: false,
+  quota: {
+    limit: 100,
+    used: 1,
+    remaining: 99,
+    resetsAt: '2026-12-14T17:00:00Z',
+    canAsk: true,
+    performanceContext: true,
+  },
+};
+
 function service(overrides: Partial<PerformanceService> = {}) {
   return {
     summary: vi.fn(async () => SUMMARY),
@@ -97,6 +292,9 @@ function service(overrides: Partial<PerformanceService> = {}) {
         cumulativeNetPnl: '5.00000000',
       },
     ]),
+    insights: vi.fn(async () => INSIGHTS),
+    review: vi.fn(async () => null),
+    writeReview: vi.fn(async () => REVIEW),
     ...overrides,
   } satisfies PerformanceService;
 }
@@ -141,7 +339,10 @@ describe('SCR-23 performance dashboard', () => {
     expect(within(strip).queryByText('Profit factor')).toBeNull();
     expect(within(strip).queryByText('Max drawdown')).toBeNull();
     expect(strip.textContent).toContain('Funding -0.75 (+ received, − paid)');
-    expect(screen.getAllByRole('link', { name: 'View plans' })).toHaveLength(3);
+    // The insights' second row, the AI review, the curve, the metrics and
+    // the breakdowns.
+    expect(screen.getAllByRole('link', { name: 'View plans' })).toHaveLength(5);
+    expect(performance.review).not.toHaveBeenCalled();
     expect(screen.queryByLabelText('Strategy')).toBeNull();
     expect(performance.breakdown).not.toHaveBeenCalled();
     expect(performance.equityCurve).not.toHaveBeenCalled();
@@ -176,6 +377,7 @@ describe('SCR-23 performance dashboard', () => {
   it('shows PRO the metrics, curve and breakdowns, a dash for each null', async () => {
     const performance = service({
       summary: vi.fn(async () => ({ ...SUMMARY, advanced: ADVANCED })),
+      insights: vi.fn(async () => FULL_INSIGHTS),
     });
     await open(performance, PRO);
     expect(await screen.findByText('Advanced metrics')).toBeTruthy();
@@ -189,7 +391,8 @@ describe('SCR-23 performance dashboard', () => {
     expect(factor.parentElement?.textContent).toBe('Profit factor—');
     const coins = await screen.findByRole('region', { name: 'By coin' });
     expect(await within(coins).findByText('Unassigned')).toBeTruthy();
-    expect(screen.queryByRole('link', { name: 'View plans' })).toBeNull();
+    // Only the AI review is PREMIUM's (D-169 (5)).
+    expect(screen.getAllByRole('link', { name: 'View plans' })).toHaveLength(1);
     // Only the group shown is read (T-139); the strategies also fill the
     // strategy filter.
     const kinds = () =>
@@ -314,5 +517,292 @@ describe('SCR-23 performance dashboard', () => {
         vi.mocked(performance.summary).mock.calls.at(-1)?.[0],
       ).toHaveProperty('from'),
     );
+  });
+  describe('D-169 AI review', () => {
+    it('lets PREMIUM write a review for one question and shows each point with its figures', async () => {
+      const performance = service({
+        summary: vi.fn(async () => ({ ...SUMMARY, advanced: ADVANCED })),
+        insights: vi.fn(async () => FULL_INSIGHTS),
+      });
+      await open(performance, PREMIUM);
+      const card = await screen.findByRole('region', { name: 'AI review' });
+      expect(
+        await within(card).findByText(
+          'Uses one AI question of today and is written in English and Vietnamese at once. While the figures stay the same it is shown again free, in either language.',
+        ),
+      ).toBeTruthy();
+      expect(performance.review).toHaveBeenCalledWith(
+        expect.objectContaining({ source: 'SIMULATED' }),
+        'en',
+        expect.anything(),
+      );
+      const user = userEvent.setup();
+      await user.click(
+        await within(card).findByRole('button', { name: 'Write my review' }),
+      );
+      expect(
+        await within(card).findByText(
+          'Your expectancy is negative, mostly from widened stops.',
+        ),
+      ).toBeTruthy();
+      expect(performance.writeReview).toHaveBeenCalledTimes(1);
+      const actions = within(card).getByRole('region', {
+        name: 'For the next two weeks',
+      });
+      expect(within(actions).getAllByRole('listitem')).toHaveLength(3);
+      // D-173 (5): a cited figure reads as words, not as its code.
+      expect(
+        within(card).getByText('Lesson: stop loss widened · cost'),
+      ).toBeTruthy();
+      expect(within(card).queryByText(/LESSON_STOP_WIDENED/)).toBeNull();
+      expect(
+        within(card).getByText('For information only, not investment advice.'),
+      ).toBeTruthy();
+      expect(
+        within(card).getByRole('link', { name: 'Ask the AI more' }),
+      ).toHaveProperty('href', expect.stringContaining('/ai/my-trading'));
+      expect(
+        within(card).queryByRole('button', { name: 'Write my review' }),
+      ).toBeNull();
+    });
+
+    it('shows a review already written free, saying so', async () => {
+      const performance = service({
+        summary: vi.fn(async () => ({ ...SUMMARY, advanced: ADVANCED })),
+        insights: vi.fn(async () => FULL_INSIGHTS),
+        review: vi.fn(async () => ({ ...REVIEW, cached: true })),
+      });
+      await open(performance, PREMIUM);
+      const card = await screen.findByRole('region', { name: 'AI review' });
+      expect(
+        await within(card).findByText(/over 6 trades; shown again free\./),
+      ).toBeTruthy();
+      expect(performance.writeReview).not.toHaveBeenCalled();
+    });
+
+    it('D-173 shows a review whose figures changed as stale, with a button to write it again', async () => {
+      const performance = service({
+        summary: vi.fn(async () => ({ ...SUMMARY, advanced: ADVANCED })),
+        insights: vi.fn(async () => FULL_INSIGHTS),
+        review: vi.fn(async () => ({
+          ...REVIEW,
+          cached: true,
+          stale: true,
+          currentTrades: 8,
+        })),
+      });
+      await open(performance, PREMIUM);
+      const card = await screen.findByRole('region', { name: 'AI review' });
+      expect(
+        await within(card).findByText(/\(6 trades then, 8 now\)/),
+      ).toBeTruthy();
+      expect(
+        within(card).getByText(
+          'Your expectancy is negative, mostly from widened stops.',
+        ),
+      ).toBeTruthy();
+      const user = userEvent.setup();
+      await user.click(
+        within(card).getByRole('button', { name: 'Write it again' }),
+      );
+      expect(performance.writeReview).toHaveBeenCalledTimes(1);
+    });
+
+    it('D-173 says only that the figures changed when the trade count did not', async () => {
+      const performance = service({
+        summary: vi.fn(async () => ({ ...SUMMARY, advanced: ADVANCED })),
+        insights: vi.fn(async () => FULL_INSIGHTS),
+        review: vi.fn(async () => ({ ...REVIEW, cached: true, stale: true })),
+      });
+      await open(performance, PREMIUM);
+      const card = await screen.findByRole('region', { name: 'AI review' });
+      expect(
+        await within(card).findByText(
+          'Your figures have changed since this review was written. Write it again to see what they say now.',
+        ),
+      ).toBeTruthy();
+      expect(within(card).queryByText(/trades then/)).toBeNull();
+    });
+
+    it('shows the reason when the review is refused, and keeps the button', async () => {
+      const performance = service({
+        summary: vi.fn(async () => ({ ...SUMMARY, advanced: ADVANCED })),
+        insights: vi.fn(async () => FULL_INSIGHTS),
+        writeReview: vi.fn(async () => {
+          throw new ServiceError('refused', 'HTTP_ERROR', 503, {
+            status: 503,
+            code: 'AI_REVIEW_UNAVAILABLE',
+            messageCode: 'MSG31',
+            messageArgs: [],
+            fieldErrors: {},
+          });
+        }),
+      });
+      await open(performance, PREMIUM);
+      const card = await screen.findByRole('region', { name: 'AI review' });
+      const user = userEvent.setup();
+      await user.click(
+        await within(card).findByRole('button', { name: 'Write my review' }),
+      );
+      expect(await within(card).findByRole('alert')).toBeTruthy();
+      expect(
+        within(card).getByRole('button', { name: 'Write my review' }),
+      ).toBeTruthy();
+    });
+  });
+
+  describe('D-169 insights', () => {
+    it('tells FREE whether there is an edge, its costliest lesson and how many more PRO shows', async () => {
+      const performance = service();
+      await open(performance, FREE);
+      const verdict = await screen.findByRole('region', {
+        name: 'Do you have an edge?',
+      });
+      expect(within(verdict).getByText('+0.40R')).toBeTruthy();
+      expect(
+        within(verdict).getByText('Too few trades to judge: 4 of 20'),
+      ).toBeTruthy();
+      expect(verdict.textContent).toContain(
+        'You win 67% of trades; a win averages +1.20R and a loss -1.00R, so each trade earns +0.40R on average.',
+      );
+      const lessons = screen.getByRole('region', { name: 'What to fix first' });
+      expect(within(lessons).getAllByRole('listitem')).toHaveLength(1);
+      expect(
+        within(lessons).getByText(
+          '5 trades without a stop loss lost money together.',
+        ),
+      ).toBeTruthy();
+      expect(within(lessons).getByText('Cost 40.00 USDT')).toBeTruthy();
+      expect(
+        within(lessons).getByRole('link', { name: '2 more lessons with PRO' }),
+      ).toBeTruthy();
+      expect(
+        screen.getByRole('region', {
+          name: 'Where the money went and as planned vs off plan',
+        }),
+      ).toBeTruthy();
+      expect(performance.insights).toHaveBeenCalledWith(
+        expect.objectContaining({ source: 'SIMULATED' }),
+        expect.anything(),
+      );
+    });
+
+    it('shows PRO the waterfall from the result the plans allowed to the net P/L', async () => {
+      await open(
+        service({
+          summary: vi.fn(async () => ({ ...SUMMARY, advanced: ADVANCED })),
+          insights: vi.fn(async () => FULL_INSIGHTS),
+        }),
+        PRO,
+      );
+      // −17 + 1 + 5 + 7 + 1 − 0 = −3 before the leaks.
+      const steps = await screen.findByRole('list', {
+        name: 'Waterfall from -3.00 USDT to a net P/L of -17.00 USDT',
+      });
+      const rows = within(steps).getAllByRole('listitem');
+      expect(
+        rows.map(
+          (row) => row.firstElementChild?.firstElementChild?.textContent,
+        ),
+      ).toEqual([
+        'Result without the leaks',
+        'Late entries',
+        'Losses beyond the stop',
+        'Profit given back before a manual close',
+        'Fees',
+        'Funding',
+        'Net P/L',
+      ]);
+      expect(rows[3]?.textContent).toContain('1 trades · 1.40R');
+      expect(rows[3]?.textContent).toContain('-7.00 USDT');
+    });
+
+    it('compares PRO trades as planned with those off plan and words the lesson against the baseline', async () => {
+      await open(
+        service({
+          summary: vi.fn(async () => ({ ...SUMMARY, advanced: ADVANCED })),
+          insights: vi.fn(async () => FULL_INSIGHTS),
+        }),
+        PRO,
+      );
+      const discipline = await screen.findByRole('region', {
+        name: 'As planned vs off plan',
+      });
+      expect(
+        within(discipline).getByText('2 of 6 trades kept as planned'),
+      ).toBeTruthy();
+      const widened = within(discipline).getByRole('row', {
+        name: /Stop loss widened/,
+      });
+      expect(widened.textContent).toContain('-2.00');
+      expect(widened.textContent).toContain('-10.00 USDT');
+      const lessons = screen.getByRole('region', { name: 'What to fix first' });
+      expect(lessons.textContent).toContain(
+        '5 trades with a widened stop loss averaged -1.50R, against +0.50R on your trades kept as planned.',
+      );
+      expect(
+        within(lessons).getByText('Cost 100.00 USDT (10.00R)'),
+      ).toBeTruthy();
+      expect(
+        within(lessons).getByText(
+          'Rule to try: never move the stop loss further away after the entry.',
+        ),
+      ).toBeTruthy();
+    });
+
+    it('D-172: shows PRO the period before, the trades after a loss and where the edge is', async () => {
+      const user = userEvent.setup();
+      await open(
+        service({
+          summary: vi.fn(async () => ({ ...SUMMARY, advanced: ADVANCED })),
+          insights: vi.fn(async () => FULL_INSIGHTS),
+        }),
+        PRO,
+      );
+      expect(
+        await screen.findByText(
+          'Previous period (2026-10-01 – 2026-10-30): -0.20R over 10 trades',
+        ),
+      ).toBeTruthy();
+      expect(screen.getByText('· better')).toBeTruthy();
+      const afterLoss = screen.getByRole('region', { name: 'After a loss' });
+      expect(afterLoss.textContent).toContain('within 60 minutes');
+      expect(
+        within(afterLoss).getByText(
+          'Average risk 7.50 USDT after a loss against 5.00 USDT otherwise (1.50×).',
+        ),
+      ).toBeTruthy();
+      const edges = screen.getByRole('region', { name: 'Where is your edge?' });
+      expect(
+        within(edges).getByRole('row', { name: /60-79/ }).textContent,
+      ).toContain('+0.50');
+      expect(
+        within(edges).getByRole('row', { name: /0-39/ }).textContent,
+      ).toContain('few trades');
+      await user.click(within(edges).getByRole('tab', { name: 'Direction' }));
+      expect(within(edges).getByRole('row', { name: /Long/ })).toBeTruthy();
+      await user.click(within(edges).getByRole('tab', { name: 'Timeframe' }));
+      expect(within(edges).getByText(/No trade has this value/)).toBeTruthy();
+      const lessons = screen.getByRole('region', { name: 'What to fix first' });
+      expect(
+        within(lessons)
+          .getByRole('link', { name: 'View these trades' })
+          .getAttribute('href'),
+      ).toBe('/journal?lesson=STOP_WIDENED&source=SIMULATED');
+    });
+
+    it('keeps the rest of the page when the insights fail', async () => {
+      await open(
+        service({
+          insights: vi.fn(async () => {
+            throw new ServiceError('raw stack', 'NETWORK_ERROR');
+          }),
+        }),
+        FREE,
+      );
+      expect(await screen.findByRole('alert')).toBeTruthy();
+      expect(screen.getByText('Total net P/L')).toBeTruthy();
+      expect(screen.queryByText('raw stack')).toBeNull();
+    });
   });
 });
