@@ -89,6 +89,14 @@ export class AuthStore {
       this.setState({ status: 'ready', session: null, ended: 'expired' });
     else this.accept(null);
   };
+  /** Another tab signed out (D-174): leave as a sign-out, not an expiry. */
+  signedOutElsewhere = () => {
+    const hadSession = this.state.session !== null;
+    this.nextRevision();
+    if (hadSession)
+      this.setState({ status: 'ready', session: null, ended: 'signed-out' });
+    else this.accept(null);
+  };
   /** The user has seen the session-expired notice. */
   acknowledgeEnded = () => {
     if (this.state.status === 'ready' && this.state.ended)
