@@ -15,11 +15,9 @@ import { createHttpClient } from '../../services/api/http-client';
 import type { Services } from '../../services/api/services';
 import { unconfiguredAuth } from '../../services/auth/unconfigured-auth';
 import {
-  browserSignOutChannel,
   createHttpAuthService,
   createRefresher,
 } from '../../services/auth/http-auth';
-import { browserRefreshLock } from '../../services/auth/refresh-lock';
 import { browserSessionStore } from '../../services/auth/session-store';
 import { TokenSession } from '../../services/auth/token-session';
 import {
@@ -150,13 +148,12 @@ import {
 
 export async function createServices(env: Environment): Promise<Services> {
   // The session renews through the same client it authorizes (anonymous call).
-  // The refresh token is the backend's HttpOnly cookie (D-174); refreshes run
-  // one at a time across the site's tabs.
+  // The refresh token survives a reload in the tab's sessionStorage (D-109).
   const store = browserSessionStore();
   const tokens = new TokenSession(
     createRefresher(() => http),
     undefined,
-    browserRefreshLock,
+    store,
   );
   const http = createHttpClient({ baseUrl: env.apiBaseUrl, session: tokens });
   const connected = env.apiBaseUrl !== '';
@@ -174,13 +171,7 @@ export async function createServices(env: Environment): Promise<Services> {
     mode: connected ? 'backend' : 'backend-pending',
     http,
     auth: connected
-      ? createHttpAuthService(
-          http,
-          tokens,
-          store,
-          browserRefreshLock,
-          browserSignOutChannel(),
-        )
+      ? createHttpAuthService(http, tokens, store)
       : unconfiguredAuth,
     profile: connected
       ? createHttpProfileService(http)

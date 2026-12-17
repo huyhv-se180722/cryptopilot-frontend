@@ -1,16 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createHttpClient, type HttpClient } from '../api/http-client';
-import {
-  createHttpAuthService,
-  createRefresher,
-  type SignOutChannel,
-} from './http-auth';
-import type { RefreshLock } from './refresh-lock';
-import {
-  browserSessionStore,
-  LEGACY_KEY,
-  type SessionStore,
-} from './session-store';
+import { createHttpAuthService, createRefresher } from './http-auth';
+import { browserSessionStore, type SessionStore } from './session-store';
 import { TokenSession } from './token-session';
 import { decodeSession, subjectOf } from './auth-dto';
 
@@ -27,8 +18,7 @@ function sessionBody(n: number, role = 'TRADER') {
   return {
     accessToken: jwt('0199a1b2-0000-7000-8000-00000000000' + n),
     accessTokenExpiresAt: LATER,
-    // The cookie transport (D-174): the token is in the cookie, never here.
-    refreshToken: null,
+    refreshToken: 'refresh-' + n,
     refreshTokenExpiresAt: LATER,
     role,
   };
@@ -53,13 +43,7 @@ function fakeStorage(): Storage {
   };
 }
 
-interface Options {
-  store?: SessionStore;
-  lock?: RefreshLock;
-  channel?: SignOutChannel;
-}
-
-function setup(routes: Record<string, Route>, options: Options = {}) {
+function setup(routes: Record<string, Route>, store?: SessionStore) {
   const calls: { path: string; init: RequestInit }[] = [];
   const fetcher = vi.fn<typeof fetch>(async (input, init = {}) => {
     const path = new URL(String(input)).pathname.replace('/api/v1/', '');
@@ -73,7 +57,7 @@ function setup(routes: Record<string, Route>, options: Options = {}) {
   const tokens = new TokenSession(
     createRefresher(() => holder.http as HttpClient),
     undefined,
-    options.lock,
+    store,
   );
   const http = createHttpClient({
     baseUrl: 'https://api.example.test/api/v1',
@@ -81,26 +65,12 @@ function setup(routes: Record<string, Route>, options: Options = {}) {
     session: tokens,
   });
   holder.http = http;
-  return {
-    auth: createHttpAuthService(
-      http,
-      tokens,
-      options.store,
-      options.lock,
-      options.channel,
-    ),
-    tokens,
-    calls,
-  };
+  return { auth: createHttpAuthService(http, tokens, store), tokens, calls };
 }
 const body = (init: RequestInit) =>
   JSON.parse(String(init.body)) as Record<string, unknown>;
 const bearer = (init: RequestInit) =>
   (init.headers as Record<string, string>).Authorization;
-/** A call on the cookie transport: the header, the cookie sent, no token in the body. */
-const onCookie = (init: RequestInit) =>
-  (init.headers as Record<string, string>)['X-Session-Transport'] ===
-    'cookie' && init.credentials === 'include';
 
 describe('auth decoders', () => {
   it('maps the backend role and rejects unknown shapes', () => {
@@ -148,9 +118,7 @@ describe('HTTP auth adapter', () => {
       rememberMe: true,
     });
     expect(bearer(calls[0]!.init)).toBeUndefined();
-    expect(onCookie(calls[0]!.init)).toBe(true);
     expect(bearer(calls[1]!.init)).toBe('Bearer ' + sessionBody(1).accessToken);
-    expect(onCookie(calls[1]!.init)).toBe(false);
   });
 
   it('does not call the Trader-only profile for an admin', async () => {
@@ -195,8 +163,7 @@ describe('HTTP auth adapter', () => {
     });
     await auth.login({ email: 'a@b.test', password: 'x', rememberMe: false });
     const refresh = calls.find((call) => call.path === 'auth/refresh');
-    expect(refresh!.init.body).toBeUndefined();
-    expect(onCookie(refresh!.init)).toBe(true);
+    expect(body(refresh!.init)).toEqual({ refreshToken: 'refresh-1' });
     expect(bearer(calls.at(-1)!.init)).toBe(
       'Bearer ' + sessionBody(2).accessToken,
     );
@@ -227,7 +194,7 @@ describe('HTTP auth adapter', () => {
     expect(await auth.restoreSession()).toBeNull();
   });
 
-  it('logs out by cookie and forgets the session even if it fails', async () => {
+  it('logs out with the refresh token and forgets the session even if it fails', async () => {
     const { auth, calls, tokens } = setup({
       'auth/login': () => json(200, sessionBody(1)),
       'me/profile': () => json(200, { email: 'a@b.test', displayName: 'A' }),
@@ -239,32 +206,60 @@ describe('HTTP auth adapter', () => {
     await expect(auth.logout()).rejects.toMatchObject({
       code: 'NETWORK_ERROR',
     });
-    expect(calls.at(-1)!.path).toBe('auth/logout');
-    expect(calls.at(-1)!.init.body).toBeUndefined();
-    expect(onCookie(calls.at(-1)!.init)).toBe(true);
+    expect(body(calls.at(-1)!.init)).toEqual({ refreshToken: 'refresh-1' });
     expect(tokens.hasTokens()).toBe(false);
+    expect(await auth.restoreSession()).toBeNull();
   });
 
-  it('resumes a new page from the cookie with one refresh (D-174)', async () => {
+  it('keeps the refresh token in the tab and resumes after a reload (D-109)', async () => {
+    const storage = fakeStorage();
     const profile = () =>
       json(200, { email: 'a@b.test', displayName: 'A', avatarUrl: null });
-    const page = setup({
-      'auth/refresh': () => json(200, sessionBody(2)),
-      'me/profile': profile,
+    const first = setup(
+      {
+        'auth/login': () => json(200, sessionBody(1)),
+        'me/profile': profile,
+      },
+      browserSessionStore(() => storage),
+    );
+    await first.auth.login({
+      email: 'a@b.test',
+      password: 'x',
+      rememberMe: false,
     });
-    const session = await page.auth.restoreSession();
+    const kept = JSON.parse(storage.getItem('cp-session') ?? '{}') as Record<
+      string,
+      string
+    >;
+    expect(kept).toEqual({
+      refreshToken: 'refresh-1',
+      refreshTokenExpiresAt: LATER,
+      email: 'a@b.test',
+    });
+    expect(JSON.stringify(kept)).not.toContain(sessionBody(1).accessToken);
+
+    // A new page in the same tab: nothing in memory, the token in storage.
+    const reload = setup(
+      {
+        'auth/refresh': () => json(200, sessionBody(2)),
+        'me/profile': profile,
+      },
+      browserSessionStore(() => storage),
+    );
+    const session = await reload.auth.restoreSession();
     expect(session?.user.email).toBe('a@b.test');
-    expect(page.calls[0]!.path).toBe('auth/refresh');
-    expect(page.calls[0]!.init.body).toBeUndefined();
-    expect(onCookie(page.calls[0]!.init)).toBe(true);
-    expect(page.tokens.accessToken()).toBe(sessionBody(2).accessToken);
+    expect(body(reload.calls[0]!.init)).toEqual({ refreshToken: 'refresh-1' });
+    expect(storage.getItem('cp-session')).toContain('refresh-2');
 
     // A start that restores twice at once (React's strict mode does)
-    // refreshes once: twice would read as reuse.
-    const twice = setup({
-      'auth/refresh': () => json(200, sessionBody(3)),
-      'me/profile': profile,
-    });
+    // presents the stored token once: twice would read as reuse.
+    const twice = setup(
+      {
+        'auth/refresh': () => json(200, sessionBody(3)),
+        'me/profile': profile,
+      },
+      browserSessionStore(() => storage),
+    );
     const [a, b] = await Promise.all([
       twice.auth.restoreSession(),
       twice.auth.restoreSession(),
@@ -273,49 +268,69 @@ describe('HTTP auth adapter', () => {
     expect(
       twice.calls.filter((call) => call.path === 'auth/refresh'),
     ).toHaveLength(1);
+
+    await twice.auth.logout().catch(() => undefined);
+    expect(storage.getItem('cp-session')).toBeNull();
   });
 
-  it('resumes behind the cross-tab lock', async () => {
-    let locked = 0;
-    const lock: RefreshLock = (run) => {
-      locked++;
-      return run();
+  it('forgets a refused or expired stored token and keeps it when offline', async () => {
+    const saved = (expiresAt = LATER) => {
+      const storage = fakeStorage();
+      storage.setItem(
+        'cp-session',
+        JSON.stringify({
+          refreshToken: 'refresh-9',
+          refreshTokenExpiresAt: expiresAt,
+          email: 'a@b.test',
+        }),
+      );
+      return storage;
     };
-    const { auth } = setup(
+    const refused = saved();
+    const one = setup(
       {
-        'auth/refresh': () => json(200, sessionBody(2)),
-        'me/profile': () => json(200, { email: 'a@b.test', displayName: 'A' }),
+        'auth/refresh': () =>
+          json(401, { code: 'SESSION_EXPIRED', messageCode: 'MSG44' }),
       },
-      { lock },
+      browserSessionStore(() => refused),
     );
-    await auth.restoreSession();
-    expect(locked).toBe(1);
-  });
+    expect(await one.auth.restoreSession()).toBeNull();
+    expect(refused.getItem('cp-session')).toBeNull();
 
-  it('starts signed out without the MSG44 notice when there is no live cookie', async () => {
-    const { auth } = setup({
-      'auth/refresh': () =>
-        json(401, { code: 'SESSION_EXPIRED', messageCode: 'MSG44' }),
-    });
-    const ended = vi.fn();
-    auth.onSessionEnded?.(ended);
-    expect(await auth.restoreSession()).toBeNull();
-    expect(ended).not.toHaveBeenCalled();
-  });
+    const expired = saved('2020-01-01T00:00:00Z');
+    const two = setup(
+      {},
+      browserSessionStore(() => expired),
+    );
+    expect(await two.auth.restoreSession()).toBeNull();
+    expect(two.calls).toHaveLength(0);
+    expect(expired.getItem('cp-session')).toBeNull();
 
-  it('reports a failed restore when the server cannot be reached', async () => {
-    const { auth } = setup({
-      'auth/refresh': () => {
-        throw new TypeError('offline');
+    const offline = saved();
+    const three = setup(
+      {
+        'auth/refresh': () => {
+          throw new TypeError('offline');
+        },
       },
-    });
-    await expect(auth.restoreSession()).rejects.toMatchObject({
+      browserSessionStore(() => offline),
+    );
+    await expect(three.auth.restoreSession()).rejects.toMatchObject({
       code: 'NETWORK_ERROR',
     });
+    expect(offline.getItem('cp-session')).toContain('refresh-9');
   });
 
   it('keeps the session when a reload meets the rate limit', async () => {
     const storage = fakeStorage();
+    storage.setItem(
+      'cp-session',
+      JSON.stringify({
+        refreshToken: 'refresh-9',
+        refreshTokenExpiresAt: LATER,
+        email: 'a@b.test',
+      }),
+    );
     const limited = () =>
       json(429, {
         code: 'RATE_LIMITED',
@@ -323,18 +338,13 @@ describe('HTTP auth adapter', () => {
         messageArgs: ['0.01'],
       });
     let refreshes = 0;
-    const store = browserSessionStore({
-      local: () => storage,
-      session: fakeStorage,
-    });
-    store.saveEmail('a@b.test', true);
     const { auth, tokens } = setup(
       {
         'auth/refresh': () =>
           ++refreshes === 1 ? limited() : json(200, sessionBody(2)),
         'me/profile': limited,
       },
-      { store },
+      browserSessionStore(() => storage),
     );
     const session = await auth.restoreSession();
     expect(refreshes).toBe(2);
@@ -343,47 +353,7 @@ describe('HTTP auth adapter', () => {
       displayName: 'a@b.test',
     });
     expect(tokens.hasTokens()).toBe(true);
-  });
-
-  it('keeps only the email, where Remember me says, and no token anywhere', async () => {
-    const local = fakeStorage();
-    const tab = fakeStorage();
-    local.setItem(LEGACY_KEY, '{"refreshToken":"old"}');
-    tab.setItem(LEGACY_KEY, '{"refreshToken":"old"}');
-    const store = browserSessionStore({
-      local: () => local,
-      session: () => tab,
-    });
-    // The token D-109 kept is gone on the first start.
-    expect(local.getItem(LEGACY_KEY)).toBeNull();
-    expect(tab.getItem(LEGACY_KEY)).toBeNull();
-
-    const admin = () => json(200, sessionBody(1, 'ADMIN'));
-    const { auth } = setup({ 'auth/login': admin }, { store });
-    await auth.login({ email: 'ad@b.test', password: 'x', rememberMe: true });
-    expect(local.getItem('cp-account')).toBe('ad@b.test');
-    expect(tab.getItem('cp-account')).toBeNull();
-    await auth.login({ email: 'ad@b.test', password: 'x', rememberMe: false });
-    expect(local.getItem('cp-account')).toBeNull();
-    expect(tab.getItem('cp-account')).toBe('ad@b.test');
-    for (const storage of [local, tab])
-      for (let i = 0; i < storage.length; i++)
-        expect(storage.getItem(storage.key(i)!)).not.toContain('eyJ');
-
-    // A reopened browser names the Admin from what was kept.
-    const reopened = setup(
-      {
-        'auth/refresh': () => json(200, sessionBody(2, 'ADMIN')),
-        'auth/logout': () => json(204),
-      },
-      { store },
-    );
-    expect((await reopened.auth.restoreSession())?.user.email).toBe(
-      'ad@b.test',
-    );
-
-    await reopened.auth.logout();
-    expect(tab.getItem('cp-account')).toBeNull();
+    expect(storage.getItem('cp-session')).toContain('refresh-2');
   });
 
   it('keeps nothing when the browser refuses storage', async () => {
@@ -395,45 +365,14 @@ describe('HTTP auth adapter', () => {
         'auth/login': () => json(200, sessionBody(1)),
         'me/profile': () => json(200, { email: 'a@b.test', displayName: 'A' }),
       },
-      { store: browserSessionStore({ local: blocked, session: blocked }) },
+      browserSessionStore(blocked),
     );
     const session = await auth.login({
       email: 'a@b.test',
       password: 'x',
-      rememberMe: true,
+      rememberMe: false,
     });
     expect(session.user.email).toBe('a@b.test');
-  });
-
-  it('tells the other tabs on sign-out, and follows one that signed out', async () => {
-    const listeners = new Set<() => void>();
-    const channel: SignOutChannel = {
-      announce: vi.fn(),
-      listen(listener) {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-    };
-    const routes = {
-      'auth/login': () => json(200, sessionBody(1)),
-      'auth/logout': () => json(204),
-      'me/profile': () => json(200, { email: 'a@b.test', displayName: 'A' }),
-    };
-    const { auth, tokens } = setup(routes, { channel });
-    const elsewhere = vi.fn();
-    const ended = vi.fn();
-    auth.onSignedOutElsewhere?.(elsewhere);
-    auth.onSessionEnded?.(ended);
-    await auth.login({ email: 'a@b.test', password: 'x', rememberMe: false });
-
-    listeners.forEach((listener) => listener());
-    expect(tokens.hasTokens()).toBe(false);
-    expect(elsewhere).toHaveBeenCalledTimes(1);
-    expect(ended).not.toHaveBeenCalled();
-
-    await auth.login({ email: 'a@b.test', password: 'x', rememberMe: false });
-    await auth.logout();
-    expect(channel.announce).toHaveBeenCalledTimes(1);
   });
 
   it('changes the password with the bearer token and keeps the session', async () => {

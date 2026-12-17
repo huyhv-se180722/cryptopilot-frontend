@@ -25,10 +25,5 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [store]);
   // A session the server ended (refused renewal) shows the MSG44 notice.
   useEffect(() => auth.onSessionEnded?.(store.invalidate), [auth, store]);
-  // Another tab signed out: this one follows, without the MSG44 notice.
-  useEffect(
-    () => auth.onSignedOutElsewhere?.(store.signedOutElsewhere),
-    [auth, store],
-  );
   return <AuthContext.Provider value={store}>{children}</AuthContext.Provider>;
 }

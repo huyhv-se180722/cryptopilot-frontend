@@ -44,12 +44,7 @@ export const routes: RouteObject[] = [
       {
         element: <GuestShell />,
         children: [
-          {
-            // The guest landing page: a session the browser still holds (the
-            // refresh cookie, D-174) goes to its home instead (T-168).
-            element: <GuestOnlyRoute />,
-            children: publicRoutes.map(screenRoute),
-          },
+          ...publicRoutes.map(screenRoute),
           { path: '*', element: <NotFoundPage /> },
         ],
       },

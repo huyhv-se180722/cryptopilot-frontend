@@ -9,96 +9,34 @@ import {
   subjectOf,
   type DecodedSession,
 } from './auth-dto';
-import { noRefreshLock, type RefreshLock } from './refresh-lock';
 import { memorySessionStore, type SessionStore } from './session-store';
 import type { TokenSession } from './token-session';
 
 const AUTH = 'auth/';
-/**
- * Selects the backend's cookie transport (D-174): the refresh token is set
- * and read as an `HttpOnly` cookie and never appears in a body.
- */
-const COOKIE_TRANSPORT = { 'X-Session-Transport': 'cookie' } as const;
 /** How many times a resume waits for a new rate-limit window. */
 const RESUME_WAITS = 3;
 
 const pause = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Tells the other tabs of the site that this one signed out. */
-export interface SignOutChannel {
-  announce(): void;
-  listen(listener: () => void): () => void;
-}
-
-export const silentChannel: SignOutChannel = {
-  announce: () => undefined,
-  listen: () => () => undefined,
-};
-
-/** A `BroadcastChannel`, or nothing where the browser has none. */
-export function browserSignOutChannel(): SignOutChannel {
-  if (typeof BroadcastChannel === 'undefined') return silentChannel;
-  const channel = new BroadcastChannel('cp-auth');
-  return {
-    announce: () => channel.postMessage('signed-out'),
-    listen(listener) {
-      const onMessage = (event: MessageEvent) => {
-        if (event.data === 'signed-out') listener();
-      };
-      channel.addEventListener('message', onMessage);
-      return () => channel.removeEventListener('message', onMessage);
-    },
-  };
-}
-
-/** A call on the cookie transport: no bearer, the cookie goes with it. */
-function cookieRequest<T>(
-  path: string,
-  decode: (raw: unknown) => T,
-  body?: unknown,
-) {
-  return {
-    path: AUTH + path,
-    method: 'POST' as const,
-    ...(body === undefined ? {} : { body }),
-    decode,
-    anonymous: true,
-    headers: COOKIE_TRANSPORT,
-    credentials: 'include' as const,
-  };
-}
-
 /**
  * HTTP adapter for the backend auth module (`/api/v1/auth/*`, `/me/password`;
  * `/me/profile` for the signed-in identity).
- * The access token stays in memory (`TokenSession`). The refresh token is
- * the backend's `HttpOnly` cookie (D-174): script never sees it, and a new
- * page resumes the session with one `POST /auth/refresh` that the cookie
- * authorises. `store` keeps only the email.
+ * Tokens stay in memory (`TokenSession`); the refresh token and the email
+ * are also kept in `store` (the tab's sessionStorage, D-109), so a reload
+ * resumes the session with one `POST /auth/refresh`.
  */
 export function createHttpAuthService(
   http: HttpClient,
   tokens: TokenSession,
   store: SessionStore = memorySessionStore,
-  lock: RefreshLock = noRefreshLock,
-  channel: SignOutChannel = silentChannel,
 ): AuthService {
   let current: Session | null = null;
-  // One resume at a time in the tab (React's strict mode starts it twice),
-  // and across tabs behind `lock`: two refreshes presenting the same cookie
+  // One resume at a time: two starts presenting the same refresh token
   // would look like reuse to the server, which then ends the session.
   let resuming: Promise<Session | null> | null = null;
-  const signedOutListeners = new Set<() => void>();
   tokens.onEnded(() => {
     current = null;
-    store.clear();
-  });
-  channel.listen(() => {
-    if (!tokens.hasTokens()) return;
-    current = null;
-    tokens.clear();
-    signedOutListeners.forEach((listener) => listener());
   });
 
   const post = <T>(path: string, body: unknown, decode: (raw: unknown) => T) =>
@@ -129,11 +67,11 @@ export function createHttpAuthService(
     }
   }
 
-  /** `POST /auth/refresh` by cookie, waiting out a rate limit: the session may be good. */
-  async function refreshByCookie(): Promise<DecodedSession> {
+  /** `POST /auth/refresh`, waiting out a rate limit: the session is still good. */
+  async function refreshSaved(refreshToken: string): Promise<DecodedSession> {
     for (let waits = 0; ; waits++) {
       try {
-        return await http.request(cookieRequest('refresh', decodeSession));
+        return await post('refresh', { refreshToken }, decodeSession);
       } catch (error) {
         const wait = rateLimitWaitMs(error);
         if (wait === null || waits >= RESUME_WAITS) throw error;
@@ -147,6 +85,7 @@ export function createHttpAuthService(
     email: string,
   ): Promise<Session> {
     tokens.set(decoded.tokens);
+    store.saveEmail(email);
     try {
       const id = subjectOf(decoded.tokens.accessToken);
       // `/me/profile` is Trader-only (403 for an Admin, SRS 3.1.3).
@@ -167,24 +106,28 @@ export function createHttpAuthService(
     }
   }
 
-  /**
-   * A new page, tab or browser start: the cookie, if the browser kept one,
-   * signs the account in again (D-174). A refusal only means "signed out"
-   * here (no cookie, or a session that is over): no MSG44. Unreachable,
-   * failing or limiting the rate: report that restoring failed.
-   */
+  /** A reload: resume from the refresh token this tab kept (D-109). */
   async function resume(): Promise<Session | null> {
+    const saved = store.read();
+    if (!saved) return null;
+    if (!(Date.parse(saved.refreshTokenExpiresAt) > Date.now())) {
+      store.clear();
+      return null;
+    }
     let decoded: DecodedSession;
     try {
-      decoded = await lock(refreshByCookie);
+      decoded = await refreshSaved(saved.refreshToken);
     } catch (error) {
+      // Refused (revoked, reused): forget it. Unreachable, failing or
+      // limiting the rate: keep it for the next start and report that
+      // restoring failed.
       if (isRefused(error)) {
         store.clear();
         return null;
       }
       throw error;
     }
-    return openSession(decoded, store.readEmail());
+    return openSession(decoded, saved.email);
   }
 
   return {
@@ -196,23 +139,18 @@ export function createHttpAuthService(
       return resuming;
     },
     async login({ email, password, rememberMe }) {
-      const decoded = await http.request(
-        cookieRequest('login', decodeSession, {
-          email: email.trim(),
-          password,
-          rememberMe,
-        }),
+      const decoded = await post(
+        'login',
+        { email: email.trim(), password, rememberMe },
+        decodeSession,
       );
-      store.saveEmail(email.trim(), rememberMe);
       return openSession(decoded, email.trim());
     },
     async logout() {
+      const refreshToken = tokens.refreshToken();
       current = null;
       tokens.clear();
-      store.clear();
-      channel.announce();
-      // Ends the session and deletes the cookie; 204 with or without one.
-      await http.request(cookieRequest('logout', () => undefined));
+      if (refreshToken) await post('logout', { refreshToken }, () => undefined);
     },
     register: (request) => post('register', request, decodeMessage),
     verifyEmail: (token, signal) =>
@@ -243,17 +181,19 @@ export function createHttpAuthService(
         decode: decodeMessage,
       }),
     onSessionEnded: (listener) => tokens.onEnded(listener),
-    onSignedOutElsewhere(listener) {
-      signedOutListeners.add(listener);
-      return () => {
-        signedOutListeners.delete(listener);
-      };
-    },
   };
 }
 
-/** Renewal call used by `TokenSession` (`POST /auth/refresh` by cookie). */
+/** Renewal call used by `TokenSession` (`POST /auth/refresh`). */
 export function createRefresher(http: () => HttpClient) {
-  return async () =>
-    (await http().request(cookieRequest('refresh', decodeSession))).tokens;
+  return async (refreshToken: string) =>
+    (
+      await http().request({
+        path: AUTH + 'refresh',
+        method: 'POST',
+        body: { refreshToken },
+        decode: decodeSession,
+        anonymous: true,
+      })
+    ).tokens;
 }
