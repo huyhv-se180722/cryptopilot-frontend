@@ -22,12 +22,6 @@ export interface RequestOptions<T> {
   timeoutMs?: number;
   /** `text` hands the decoder the raw body, e.g. a CSV export; JSON by default. */
   responseType?: 'json' | 'text';
-  /**
-   * This request's own credentials mode: `include` for the auth calls that
-   * carry the refresh cookie (D-174), which in development go from the web
-   * origin to the API origin; the client's otherwise.
-   */
-  credentials?: RequestCredentials;
 }
 
 /** Bearer token source with single-flight renewal (services/auth). */
@@ -83,8 +77,7 @@ export function createHttpClient(options: {
     try {
       const response = await fetcher(url, {
         method: request.method ?? 'GET',
-        credentials:
-          request.credentials ?? options.credentials ?? 'same-origin',
+        credentials: options.credentials ?? 'same-origin',
         signal: controller.signal,
         headers: {
           Accept: 'application/json',
