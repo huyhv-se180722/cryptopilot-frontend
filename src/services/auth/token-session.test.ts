@@ -72,6 +72,35 @@ describe('TokenSession', () => {
     expect(session.hasTokens()).toBe(false);
   });
 
+  it('leaves, without MSG44, when the shared cookie renews another account (D-174)', async () => {
+    const token = (sub: string) =>
+      'eyJhbGciOiJIUzI1NiJ9.' +
+      btoa(JSON.stringify({ sub })).replace(/=+$/, '') +
+      '.signature';
+    const of = (sub: string): TokenPair => ({
+      ...pair(1),
+      accessToken: token(sub),
+    });
+    // Another tab signed in as A: the cookie this tab presents is now A's.
+    const session = new TokenSession(async () => of('account-a'));
+    const switched = vi.fn();
+    const ended = vi.fn();
+    session.onAccountSwitched(switched);
+    session.onEnded(ended);
+    session.set(of('account-b'));
+    expect(await session.refresh()).toBe('ended');
+    expect(session.hasTokens()).toBe(false);
+    expect(switched).toHaveBeenCalledTimes(1);
+    expect(ended).not.toHaveBeenCalled();
+
+    // The same account renewed: kept.
+    const same = new TokenSession(async () => of('account-b'));
+    same.onAccountSwitched(switched);
+    same.set(of('account-b'));
+    expect(await same.refresh()).toBe('renewed');
+    expect(switched).toHaveBeenCalledTimes(1);
+  });
+
   it('ends the session and notifies when the server refuses the refresh', async () => {
     const session = new TokenSession(async () => {
       throw new ServiceError('refused', 'HTTP_ERROR', 401);

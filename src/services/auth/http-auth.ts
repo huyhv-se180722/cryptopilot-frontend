@@ -11,7 +11,7 @@ import {
 } from './auth-dto';
 import { noRefreshLock, type RefreshLock } from './refresh-lock';
 import { memorySessionStore, type SessionStore } from './session-store';
-import type { TokenSession } from './token-session';
+import { accountOf, type TokenSession } from './token-session';
 
 const AUTH = 'auth/';
 /**
@@ -25,26 +25,42 @@ const RESUME_WAITS = 3;
 const pause = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Tells the other tabs of the site that this one signed out. */
-export interface SignOutChannel {
-  announce(): void;
-  listen(listener: () => void): () => void;
+/**
+ * What one tab tells the others. Every tab shares the one cookie, so a
+ * sign-in or sign-out in one changes the session of all (D-174).
+ */
+export type AuthAnnouncement =
+  { kind: 'signed-out' } | { kind: 'signed-in'; account: string };
+
+/** Tells the other tabs of the site that this one signed in or out. */
+export interface AuthChannel {
+  announce(announcement: AuthAnnouncement): void;
+  listen(listener: (announcement: AuthAnnouncement) => void): () => void;
 }
 
-export const silentChannel: SignOutChannel = {
+export const silentChannel: AuthChannel = {
   announce: () => undefined,
   listen: () => () => undefined,
 };
 
+function isAnnouncement(value: unknown): value is AuthAnnouncement {
+  if (typeof value !== 'object' || value === null) return false;
+  const message = value as Record<string, unknown>;
+  return (
+    message.kind === 'signed-out' ||
+    (message.kind === 'signed-in' && typeof message.account === 'string')
+  );
+}
+
 /** A `BroadcastChannel`, or nothing where the browser has none. */
-export function browserSignOutChannel(): SignOutChannel {
+export function browserAuthChannel(): AuthChannel {
   if (typeof BroadcastChannel === 'undefined') return silentChannel;
   const channel = new BroadcastChannel('cp-auth');
   return {
-    announce: () => channel.postMessage('signed-out'),
+    announce: (announcement) => channel.postMessage(announcement),
     listen(listener) {
       const onMessage = (event: MessageEvent) => {
-        if (event.data === 'signed-out') listener();
+        if (isAnnouncement(event.data)) listener(event.data);
       };
       channel.addEventListener('message', onMessage);
       return () => channel.removeEventListener('message', onMessage);
@@ -82,7 +98,7 @@ export function createHttpAuthService(
   tokens: TokenSession,
   store: SessionStore = memorySessionStore,
   lock: RefreshLock = noRefreshLock,
-  channel: SignOutChannel = silentChannel,
+  channel: AuthChannel = silentChannel,
 ): AuthService {
   let current: Session | null = null;
   // One resume at a time in the tab (React's strict mode starts it twice),
@@ -90,15 +106,34 @@ export function createHttpAuthService(
   // would look like reuse to the server, which then ends the session.
   let resuming: Promise<Session | null> | null = null;
   const signedOutListeners = new Set<() => void>();
+  /** This tab's session is no longer the cookie's: leave it, as a sign-out. */
+  const leave = () => {
+    current = null;
+    tokens.clear();
+    signedOutListeners.forEach((listener) => listener());
+  };
   tokens.onEnded(() => {
     current = null;
     store.clear();
   });
-  channel.listen(() => {
-    if (!tokens.hasTokens()) return;
+  // The cookie renewed another account (a sign-in in another tab that this
+  // tab did not hear of): the tokens are already gone.
+  tokens.onAccountSwitched(() => {
     current = null;
-    tokens.clear();
     signedOutListeners.forEach((listener) => listener());
+  });
+  channel.listen((announcement) => {
+    if (!tokens.hasTokens()) return;
+    // Another tab signed in as this account: the cookie still serves it.
+    // Read from the token held, which is set before the session is built.
+    const held = tokens.accessToken();
+    if (
+      announcement.kind === 'signed-in' &&
+      held !== null &&
+      accountOf(held) === announcement.account
+    )
+      return;
+    leave();
   });
 
   const post = <T>(path: string, body: unknown, decode: (raw: unknown) => T) =>
@@ -172,8 +207,11 @@ export function createHttpAuthService(
    * signs the account in again (D-174). A refusal only means "signed out"
    * here (no cookie, or a session that is over): no MSG44. Unreachable,
    * failing or limiting the rate: report that restoring failed.
+   * A browser that kept no account since its last sign-out holds no
+   * session: a guest's page does not call the server at all.
    */
   async function resume(): Promise<Session | null> {
+    if (!store.maybeSignedIn()) return null;
     let decoded: DecodedSession;
     try {
       decoded = await lock(refreshByCookie);
@@ -203,14 +241,16 @@ export function createHttpAuthService(
           rememberMe,
         }),
       );
-      store.saveEmail(email.trim(), rememberMe);
-      return openSession(decoded, email.trim());
+      store.saveEmail(email.trim());
+      const session = await openSession(decoded, email.trim());
+      channel.announce({ kind: 'signed-in', account: session.user.id });
+      return session;
     },
     async logout() {
       current = null;
       tokens.clear();
       store.clear();
-      channel.announce();
+      channel.announce({ kind: 'signed-out' });
       // Ends the session and deletes the cookie; 204 with or without one.
       await http.request(cookieRequest('logout', () => undefined));
     },
@@ -243,6 +283,7 @@ export function createHttpAuthService(
         decode: decodeMessage,
       }),
     onSessionEnded: (listener) => tokens.onEnded(listener),
+    /** Another tab signed out, or signed in as another account. */
     onSignedOutElsewhere(listener) {
       signedOutListeners.add(listener);
       return () => {

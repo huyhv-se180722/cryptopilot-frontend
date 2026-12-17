@@ -15,7 +15,7 @@ import { createHttpClient } from '../../services/api/http-client';
 import type { Services } from '../../services/api/services';
 import { unconfiguredAuth } from '../../services/auth/unconfigured-auth';
 import {
-  browserSignOutChannel,
+  browserAuthChannel,
   createHttpAuthService,
   createRefresher,
 } from '../../services/auth/http-auth';
@@ -179,7 +179,7 @@ export async function createServices(env: Environment): Promise<Services> {
           tokens,
           store,
           browserRefreshLock,
-          browserSignOutChannel(),
+          browserAuthChannel(),
         )
       : unconfiguredAuth,
     profile: connected

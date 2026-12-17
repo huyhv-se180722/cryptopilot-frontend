@@ -3,7 +3,8 @@ import { createHttpClient, type HttpClient } from '../api/http-client';
 import {
   createHttpAuthService,
   createRefresher,
-  type SignOutChannel,
+  type AuthAnnouncement,
+  type AuthChannel,
 } from './http-auth';
 import type { RefreshLock } from './refresh-lock';
 import {
@@ -56,7 +57,7 @@ function fakeStorage(): Storage {
 interface Options {
   store?: SessionStore;
   lock?: RefreshLock;
-  channel?: SignOutChannel;
+  channel?: AuthChannel;
 }
 
 function setup(routes: Record<string, Route>, options: Options = {}) {
@@ -185,9 +186,14 @@ describe('HTTP auth adapter', () => {
 
   it('renews an expired access token once and retries the profile call', async () => {
     let profileCalls = 0;
+    // A rotation renews the same account: a new token, the same subject.
+    const rotated = {
+      ...sessionBody(1),
+      accessToken: sessionBody(1).accessToken + '-rotated',
+    };
     const { auth, calls } = setup({
       'auth/login': () => json(200, sessionBody(1)),
-      'auth/refresh': () => json(200, sessionBody(2)),
+      'auth/refresh': () => json(200, rotated),
       'me/profile': () =>
         ++profileCalls === 1
           ? json(401, { code: 'AUTHENTICATION_REQUIRED', messageCode: 'MSG44' })
@@ -197,9 +203,7 @@ describe('HTTP auth adapter', () => {
     const refresh = calls.find((call) => call.path === 'auth/refresh');
     expect(refresh!.init.body).toBeUndefined();
     expect(onCookie(refresh!.init)).toBe(true);
-    expect(bearer(calls.at(-1)!.init)).toBe(
-      'Bearer ' + sessionBody(2).accessToken,
-    );
+    expect(bearer(calls.at(-1)!.init)).toBe('Bearer ' + rotated.accessToken);
   });
 
   it('reports an ended session when the refresh token is refused', async () => {
@@ -303,6 +307,54 @@ describe('HTTP auth adapter', () => {
     expect(ended).not.toHaveBeenCalled();
   });
 
+  it('does not ask the server on the page of a browser that kept no account', async () => {
+    const local = fakeStorage();
+    const store = browserSessionStore({
+      local: () => local,
+      session: fakeStorage,
+    });
+    const guest = setup(
+      { 'auth/refresh': () => json(200, sessionBody(2)) },
+      { store },
+    );
+    expect(await guest.auth.restoreSession()).toBeNull();
+    expect(guest.calls).toHaveLength(0);
+
+    // Storage that cannot be read proves nothing: the server decides.
+    const blocked = () => {
+      throw new DOMException('denied', 'SecurityError');
+    };
+    const unknown = setup(
+      {
+        'auth/refresh': () => json(200, sessionBody(2)),
+        'me/profile': () => json(200, { email: 'a@b.test', displayName: 'A' }),
+      },
+      { store: browserSessionStore({ local: blocked, session: blocked }) },
+    );
+    expect((await unknown.auth.restoreSession())?.user.email).toBe('a@b.test');
+  });
+
+  it('forgets the kept account when the server refuses its session', async () => {
+    const local = fakeStorage();
+    const store = browserSessionStore({
+      local: () => local,
+      session: fakeStorage,
+    });
+    // A sign-in without Remember me whose cookie ended with the browser.
+    store.saveEmail('a@b.test');
+    const reopened = setup(
+      {
+        'auth/refresh': () =>
+          json(401, { code: 'SESSION_EXPIRED', messageCode: 'MSG44' }),
+      },
+      { store },
+    );
+    expect(await reopened.auth.restoreSession()).toBeNull();
+    expect(local.getItem('cp-account')).toBeNull();
+    expect(await reopened.auth.restoreSession()).toBeNull();
+    expect(reopened.calls).toHaveLength(1);
+  });
+
   it('reports a failed restore when the server cannot be reached', async () => {
     const { auth } = setup({
       'auth/refresh': () => {
@@ -327,7 +379,7 @@ describe('HTTP auth adapter', () => {
       local: () => storage,
       session: fakeStorage,
     });
-    store.saveEmail('a@b.test', true);
+    store.saveEmail('a@b.test');
     const { auth, tokens } = setup(
       {
         'auth/refresh': () =>
@@ -345,45 +397,50 @@ describe('HTTP auth adapter', () => {
     expect(tokens.hasTokens()).toBe(true);
   });
 
-  it('keeps only the email, where Remember me says, and no token anywhere', async () => {
+  it('keeps only the email, shared by every tab, and no token anywhere', async () => {
     const local = fakeStorage();
     const tab = fakeStorage();
     local.setItem(LEGACY_KEY, '{"refreshToken":"old"}');
     tab.setItem(LEGACY_KEY, '{"refreshToken":"old"}');
+    tab.setItem('cp-account', 'old@b.test');
     const store = browserSessionStore({
       local: () => local,
       session: () => tab,
     });
-    // The token D-109 kept is gone on the first start.
+    // What earlier versions kept is gone on the first start.
     expect(local.getItem(LEGACY_KEY)).toBeNull();
     expect(tab.getItem(LEGACY_KEY)).toBeNull();
+    expect(tab.getItem('cp-account')).toBeNull();
 
     const admin = () => json(200, sessionBody(1, 'ADMIN'));
     const { auth } = setup({ 'auth/login': admin }, { store });
-    await auth.login({ email: 'ad@b.test', password: 'x', rememberMe: true });
-    expect(local.getItem('cp-account')).toBe('ad@b.test');
-    expect(tab.getItem('cp-account')).toBeNull();
+    // Without Remember me too: the cookie, and so the email, serve every tab.
     await auth.login({ email: 'ad@b.test', password: 'x', rememberMe: false });
-    expect(local.getItem('cp-account')).toBeNull();
-    expect(tab.getItem('cp-account')).toBe('ad@b.test');
-    for (const storage of [local, tab])
-      for (let i = 0; i < storage.length; i++)
-        expect(storage.getItem(storage.key(i)!)).not.toContain('eyJ');
+    expect(local.getItem('cp-account')).toBe('ad@b.test');
+    expect(tab.length).toBe(0);
+    for (let i = 0; i < local.length; i++)
+      expect(local.getItem(local.key(i)!)).not.toContain('eyJ');
 
-    // A reopened browser names the Admin from what was kept.
-    const reopened = setup(
+    // A new tab, with its own empty sessionStorage, names the Admin.
+    const newTab = setup(
       {
         'auth/refresh': () => json(200, sessionBody(2, 'ADMIN')),
         'auth/logout': () => json(204),
       },
-      { store },
+      {
+        store: browserSessionStore({
+          local: () => local,
+          session: fakeStorage,
+        }),
+      },
     );
-    expect((await reopened.auth.restoreSession())?.user.email).toBe(
-      'ad@b.test',
-    );
+    expect((await newTab.auth.restoreSession())?.user).toMatchObject({
+      email: 'ad@b.test',
+      displayName: 'ad@b.test',
+    });
 
-    await reopened.auth.logout();
-    expect(tab.getItem('cp-account')).toBeNull();
+    await newTab.auth.logout();
+    expect(local.getItem('cp-account')).toBeNull();
   });
 
   it('keeps nothing when the browser refuses storage', async () => {
@@ -405,15 +462,17 @@ describe('HTTP auth adapter', () => {
     expect(session.user.email).toBe('a@b.test');
   });
 
-  it('tells the other tabs on sign-out, and follows one that signed out', async () => {
-    const listeners = new Set<() => void>();
-    const channel: SignOutChannel = {
+  it('tells the other tabs on sign-in and sign-out, and follows them', async () => {
+    const listeners = new Set<(announcement: AuthAnnouncement) => void>();
+    const channel: AuthChannel = {
       announce: vi.fn(),
       listen(listener) {
         listeners.add(listener);
         return () => listeners.delete(listener);
       },
     };
+    const hear = (announcement: AuthAnnouncement) =>
+      listeners.forEach((listener) => listener(announcement));
     const routes = {
       'auth/login': () => json(200, sessionBody(1)),
       'auth/logout': () => json(204),
@@ -424,16 +483,54 @@ describe('HTTP auth adapter', () => {
     const ended = vi.fn();
     auth.onSignedOutElsewhere?.(elsewhere);
     auth.onSessionEnded?.(ended);
-    await auth.login({ email: 'a@b.test', password: 'x', rememberMe: false });
+    const signedIn = await auth.login({
+      email: 'a@b.test',
+      password: 'x',
+      rememberMe: false,
+    });
+    expect(channel.announce).toHaveBeenLastCalledWith({
+      kind: 'signed-in',
+      account: signedIn.user.id,
+    });
 
-    listeners.forEach((listener) => listener());
+    // Another tab signed in as the same account: the cookie still serves it.
+    hear({ kind: 'signed-in', account: signedIn.user.id });
+    expect(tokens.hasTokens()).toBe(true);
+    // As another account: this tab must not go on with the new cookie.
+    hear({ kind: 'signed-in', account: 'someone-else' });
     expect(tokens.hasTokens()).toBe(false);
     expect(elsewhere).toHaveBeenCalledTimes(1);
+
+    await auth.login({ email: 'a@b.test', password: 'x', rememberMe: false });
+    hear({ kind: 'signed-out' });
+    expect(tokens.hasTokens()).toBe(false);
+    expect(elsewhere).toHaveBeenCalledTimes(2);
     expect(ended).not.toHaveBeenCalled();
 
     await auth.login({ email: 'a@b.test', password: 'x', rememberMe: false });
     await auth.logout();
-    expect(channel.announce).toHaveBeenCalledTimes(1);
+    expect(channel.announce).toHaveBeenLastCalledWith({ kind: 'signed-out' });
+  });
+
+  it('leaves, without MSG44, when a renewal comes back for another account', async () => {
+    // No announcement reached this tab (an older tab, no BroadcastChannel):
+    // the cookie another tab's sign-in replaced renews that account.
+    const { auth, tokens } = setup({
+      'auth/login': () => json(200, sessionBody(1)),
+      'auth/refresh': () => json(200, sessionBody(2)),
+      'me/profile': () => json(200, { email: 'a@b.test', displayName: 'A' }),
+    });
+    const elsewhere = vi.fn();
+    const ended = vi.fn();
+    auth.onSignedOutElsewhere?.(elsewhere);
+    auth.onSessionEnded?.(ended);
+    await auth.login({ email: 'a@b.test', password: 'x', rememberMe: true });
+
+    expect(await tokens.refresh()).toBe('ended');
+    expect(tokens.hasTokens()).toBe(false);
+    expect(elsewhere).toHaveBeenCalledTimes(1);
+    expect(ended).not.toHaveBeenCalled();
+    expect(await auth.restoreSession()).not.toBeNull();
   });
 
   it('changes the password with the bearer token and keeps the session', async () => {

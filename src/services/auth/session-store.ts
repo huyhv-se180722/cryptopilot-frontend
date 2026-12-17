@@ -4,18 +4,29 @@
  * No token is ever stored: the refresh token lives in the backend's
  * `HttpOnly` cookie, out of reach of script, and the access token in memory.
  *
- * The email goes to `localStorage` when the sign-in asked to be remembered
- * (the session then outlives the browser), to `sessionStorage` otherwise.
+ * The email is kept in `localStorage`, which every tab of the site shares,
+ * as the cookie is shared: a new tab names the account like the one it
+ * came from. It is also the hint that a session may exist, so a guest's page
+ * does not ask the server to renew a session it never had. A session
+ * without Remember me ends with the browser while the email stays; the next
+ * start then asks once, is refused, and forgets it.
  */
 export interface SessionStore {
   readEmail(): string;
-  saveEmail(email: string, remembered: boolean): void;
+  /**
+   * False only when the browser certainly holds no session: nothing has
+   * been kept since the last sign-out. Storage that cannot be read says
+   * true, so the server decides.
+   */
+  maybeSignedIn(): boolean;
+  saveEmail(email: string): void;
   clear(): void;
 }
 
-/** Keeps nothing (tests, no storage). */
+/** Keeps nothing and so cannot tell: the server decides (tests, no storage). */
 export const memorySessionStore: SessionStore = {
   readEmail: () => '',
+  maybeSignedIn: () => true,
   saveEmail: () => undefined,
   clear: () => undefined,
 };
@@ -26,6 +37,7 @@ export const LEGACY_KEY = 'cp-session';
 
 export interface Storages {
   local: () => Storage;
+  /** Read only to remove what earlier versions kept per tab. */
   session: () => Storage;
 }
 
@@ -46,27 +58,22 @@ function quietly(action: () => void): void {
 export function browserSessionStore(
   storages: Storages = browserStorages,
 ): SessionStore {
-  const both = [storages.local, storages.session];
-  both.forEach((storage) => quietly(() => storage().removeItem(LEGACY_KEY)));
-  const clear = () =>
-    both.forEach((storage) => quietly(() => storage().removeItem(KEY)));
+  // Earlier versions: D-109's token, and the email a tab once kept alone.
+  quietly(() => storages.local().removeItem(LEGACY_KEY));
+  quietly(() => storages.session().removeItem(LEGACY_KEY));
+  quietly(() => storages.session().removeItem(KEY));
+  /** The kept email, '' when none, null when storage cannot be read. */
+  const read = (): string | null => {
+    try {
+      return storages.local().getItem(KEY) ?? '';
+    } catch {
+      return null;
+    }
+  };
   return {
-    readEmail() {
-      for (const storage of both) {
-        try {
-          const email = storage().getItem(KEY);
-          if (email) return email;
-        } catch {
-          // Try the other one.
-        }
-      }
-      return '';
-    },
-    saveEmail(email, remembered) {
-      clear();
-      const storage = remembered ? storages.local : storages.session;
-      quietly(() => storage().setItem(KEY, email));
-    },
-    clear,
+    readEmail: () => read() ?? '',
+    maybeSignedIn: () => read() !== '',
+    saveEmail: (email) => quietly(() => storages.local().setItem(KEY, email)),
+    clear: () => quietly(() => storages.local().removeItem(KEY)),
   };
 }

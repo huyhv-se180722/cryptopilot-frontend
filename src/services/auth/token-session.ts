@@ -1,5 +1,25 @@
 import { isRefused } from '../api/errors';
+import { subjectOf } from './auth-dto';
 import { noRefreshLock, type RefreshLock } from './refresh-lock';
+
+/** The token's account, or null for a token this client cannot read. */
+export function accountOf(accessToken: string): string | null {
+  try {
+    return subjectOf(accessToken);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether two access tokens name the same account. A token that cannot be
+ * read proves nothing either way and is not treated as a switch.
+ */
+function sameAccount(held: string, renewed: string): boolean {
+  const before = accountOf(held);
+  const after = accountOf(renewed);
+  return before === null || after === null || before === after;
+}
 
 /**
  * What the client holds of one sign-in. The refresh token itself is not
@@ -40,6 +60,7 @@ export class TokenSession {
   private refreshing: Promise<RefreshOutcome> | null = null;
   private timer: unknown;
   private readonly endedListeners = new Set<() => void>();
+  private readonly switchedListeners = new Set<() => void>();
 
   constructor(
     private readonly renew: () => Promise<TokenPair>,
@@ -86,6 +107,13 @@ export class TokenSession {
         (pair): RefreshOutcome => {
           // Signed out while the refresh waited: do not come back.
           if (!this.tokens) return 'ended';
+          // Every tab shares the one cookie: after a sign-in in another tab
+          // it renews that tab's account. This tab must not go on as it.
+          if (!sameAccount(this.tokens.accessToken, pair.accessToken)) {
+            this.clear();
+            this.switchedListeners.forEach((listener) => listener());
+            return 'ended';
+          }
           this.set(pair);
           return 'renewed';
         },
@@ -118,6 +146,17 @@ export class TokenSession {
     this.endedListeners.add(listener);
     return () => {
       this.endedListeners.delete(listener);
+    };
+  }
+
+  /**
+   * A renewal came back for another account (signed in in another tab):
+   * the tokens are already forgotten. Not an expiry, so no MSG44.
+   */
+  onAccountSwitched(listener: () => void): () => void {
+    this.switchedListeners.add(listener);
+    return () => {
+      this.switchedListeners.delete(listener);
     };
   }
 
