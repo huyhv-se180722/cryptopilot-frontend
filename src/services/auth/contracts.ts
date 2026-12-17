@@ -51,6 +51,4 @@ export interface AuthService {
   logout(): Promise<void>;
   /** Notifies when the server ends the session (renewal refused, MSG44). */
   onSessionEnded?(listener: () => void): () => void;
-  /** Notifies when another tab of the site signed out (D-174). */
-  onSignedOutElsewhere?(listener: () => void): () => void;
 }
