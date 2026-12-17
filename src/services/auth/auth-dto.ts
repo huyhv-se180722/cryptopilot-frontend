@@ -35,7 +35,10 @@ export interface DecodedSession {
   role: AccountRole;
 }
 
-/** `SessionResponse` of `/auth/login` and `/auth/refresh`. */
+/**
+ * `SessionResponse` of `/auth/login` and `/auth/refresh`. On the cookie
+ * transport `refreshToken` is null (D-174) and is not read.
+ */
 export function decodeSession(body: unknown): DecodedSession {
   const value = record(body);
   const role = ROLES[text(value.role, 'role')];
@@ -48,7 +51,6 @@ export function decodeSession(body: unknown): DecodedSession {
         value.accessTokenExpiresAt,
         'accessTokenExpiresAt',
       ),
-      refreshToken: text(value.refreshToken, 'refreshToken'),
       refreshTokenExpiresAt: instant(
         value.refreshTokenExpiresAt,
         'refreshTokenExpiresAt',
