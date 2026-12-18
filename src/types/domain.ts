@@ -1705,6 +1705,60 @@ export interface AiConfiguration {
   updatedAt: ISODateTime;
   updatedBy: string | null;
 }
+/** What a key of the AI Service serves (UC-50). */
+export type AiKeyGroup = 'NEWS' | 'CHAT' | 'OPENROUTER';
+/**
+ * What the last call through a key showed. UNKNOWN: the AI Service could
+ * not be asked, so only the counts are known.
+ */
+export type AiKeyState =
+  'UNUSED' | 'OK' | 'RATE_LIMITED' | 'REFUSED' | 'UNKNOWN';
+/** What a key or a model spent over some days; cost in US dollars. */
+export interface AiUsage {
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  cost: Decimal;
+}
+/** One key of the AI Service, named by its last four characters only. */
+export interface AiKeyStatus {
+  id: string;
+  group: AiKeyGroup;
+  last4: string;
+  state: AiKeyState;
+  lastUsedAt: ISODateTime | null;
+  lastErrorAt: ISODateTime | null;
+  /** The HTTP status of the last failure ("429"), or its kind ("TIMEOUT"). */
+  lastError: string | null;
+  today: AiUsage;
+  total: AiUsage;
+}
+export interface AiModelUsage {
+  model: string;
+  today: AiUsage;
+  total: AiUsage;
+}
+/** The paid OpenRouter key; a credit figure OpenRouter did not give is null. */
+export interface AiOpenRouterStatus {
+  key: AiKeyStatus;
+  totalCredits: Decimal | null;
+  totalUsage: Decimal | null;
+  keyLimit: Decimal | null;
+  keyLimitRemaining: Decimal | null;
+  keyLimitReset: string | null;
+  keyUsageDaily: Decimal | null;
+  keyUsageMonthly: Decimal | null;
+  keyExpiresAt: ISODateTime | null;
+  models: readonly AiModelUsage[];
+}
+/** `GET /admin/ai-keys` (SCR-42, UC-50). */
+export interface AiKeyOverview {
+  checkedAt: ISODateTime;
+  serviceReachable: boolean;
+  openRouter: AiOpenRouterStatus | null;
+  /** The Gemini keys, the news keys first. */
+  keys: readonly AiKeyStatus[];
+}
 export interface AiConfigurationDraft {
   modelName: string;
   systemPrompt: string;

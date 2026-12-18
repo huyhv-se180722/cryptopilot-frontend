@@ -15,34 +15,39 @@ export function useAiConfigurations() {
   });
 }
 
-/** Adds an inactive version (UC-50). */
-export function useCreateAiConfiguration() {
+/**
+ * Updates the AI chat (UC-50): the change is saved as a new version and
+ * made the active one at once, so every new question uses it. The backend
+ * keeps the earlier versions and audits both steps (BR-57); the page shows
+ * only the active one.
+ */
+export function useUpdateAiConfiguration() {
   const { aiAdmin } = useServices();
   const client = useQueryClient();
   return useMutation(
     useCallback(
       async (draft: AiConfigurationDraft) => {
-        const created = await aiAdmin.create(draft);
-        await client.invalidateQueries({ queryKey: CONFIGURATIONS_KEY });
-        return created;
+        try {
+          const created = await aiAdmin.create(draft);
+          return await aiAdmin.activate(created.id);
+        } finally {
+          await client.invalidateQueries({ queryKey: CONFIGURATIONS_KEY });
+        }
       },
       [aiAdmin, client],
     ),
   );
 }
 
-/** Makes a version the active one; the previous one is deactivated (UC-50). */
-export function useActivateAiConfiguration() {
+/**
+ * The AI Service's keys with what each spent (SCR-42, UC-50). Read again
+ * every minute while the page is open, and on demand.
+ */
+export function useAiKeys() {
   const { aiAdmin } = useServices();
-  const client = useQueryClient();
-  return useMutation(
-    useCallback(
-      async (id: string) => {
-        const activated = await aiAdmin.activate(id);
-        await client.invalidateQueries({ queryKey: CONFIGURATIONS_KEY });
-        return activated;
-      },
-      [aiAdmin, client],
-    ),
-  );
+  return useQuery({
+    queryKey: ['ai-admin', 'keys'] as const,
+    queryFn: ({ signal }) => aiAdmin.keys(signal),
+    refetchInterval: 60_000,
+  });
 }
