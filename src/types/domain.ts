@@ -788,6 +788,8 @@ export type PerformanceBreach =
   'NO_STOP_LOSS' | 'STOP_WIDENED' | 'LATE_ENTRY' | 'MANUAL_CLOSE';
 export type PerformanceLessonCode =
   PerformanceBreach | 'LOSS_BEYOND_STOP' | 'AFTER_LOSS';
+/** A leak whose trades the journal lists, counted as the insights count it. */
+export type PerformanceLeak = 'LATE_ENTRY' | 'LOSS_BEYOND_STOP' | 'GIVEBACK';
 /** What a lesson is compared with: the trades as planned, or 0R. */
 export type InsightBaseline = 'AS_PLANNED' | 'BREAKEVEN';
 /** Whether the Trader has an edge, and whether the sample can tell. */

@@ -470,7 +470,7 @@ describe('SCR-08 Trader dashboard (T-112, T-139)', () => {
       expect(region.textContent).toContain('46 closed trades');
       expect(figure('Win rate')).toBe('67.39%');
       expect(region.textContent).toContain('Wins 31 · Losses 14 · Breakeven 1');
-      expect(figure('Average realized R')).toBe('0.85');
+      expect(figure('Expectancy per trade (R)')).toBe('0.85');
       expect(region.textContent).toContain('Profit factor 2.10');
       expect(
         within(region).getByRole('img', {
@@ -502,7 +502,7 @@ describe('SCR-08 Trader dashboard (T-112, T-139)', () => {
       await waitFor(() =>
         expect(region.textContent).toContain('-1,148.99 USDT'),
       );
-      expect(region.textContent).not.toContain('Average realized R');
+      expect(region.textContent).not.toContain('Expectancy per trade');
       expect(region.textContent).not.toContain('Profit factor');
     });
 

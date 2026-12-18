@@ -87,6 +87,7 @@ import type {
   PerformanceBreakdownRow,
   PerformanceFilter,
   PerformanceInsights,
+  PerformanceLeak,
   PerformanceLessonCode,
   PerformanceReview,
   PerformanceReviewLanguage,
@@ -521,6 +522,8 @@ export interface JournalListRequest {
   strategyId?: string;
   /** Only the closed trades this lesson counts, the period on exit (D-172). */
   lesson?: PerformanceLessonCode;
+  /** Only the closed trades this leak counts, read as a lesson; not with it. */
+  leak?: PerformanceLeak;
   page: number;
   pageSize: number;
 }

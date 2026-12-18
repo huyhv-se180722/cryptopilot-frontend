@@ -20,18 +20,33 @@ import { page, renderRoutes, fakeAuth, testTrader } from '../../test/render';
 
 const line = vi.hoisted(() => ({
   setData: vi.fn(),
+  createPriceLine: vi.fn(),
   options: [] as Record<string, unknown>[],
+  panes: [] as number[],
+  markers: vi.fn(),
+  paneHeight: vi.fn(),
+  scale: vi.fn(),
+  priceScale: () => ({ applyOptions: line.scale }),
 }));
 vi.mock('lightweight-charts', () => ({
   ColorType: { Solid: 'solid' },
   CrosshairMode: { Normal: 0 },
   LineStyle: { Dashed: 2, Solid: 0 },
   LineSeries: {},
+  BaselineSeries: {},
+  HistogramSeries: {},
+  createSeriesMarkers: line.markers,
   createChart: () => ({
-    addSeries: (_type: unknown, options: Record<string, unknown>) => {
+    addSeries: (_type: unknown, options: Record<string, unknown>, pane = 0) => {
       line.options.push(options);
+      line.panes.push(pane);
       return line;
     },
+    panes: () => [
+      { setHeight: vi.fn(), getHTMLElement: () => null },
+      { setHeight: line.paneHeight, getHTMLElement: () => null },
+    ],
+    subscribeCrosshairMove: vi.fn(),
     timeScale: () => ({ fitContent: vi.fn() }),
     remove: vi.fn(),
   }),
@@ -416,6 +431,32 @@ describe('SCR-23 performance dashboard', () => {
     expect(line.options.at(-1)).toMatchObject({ lastValueVisible: false });
     expect(line.setData.mock.calls[0]?.[0]).toHaveLength(2);
     expect(line.setData.mock.calls[0]?.[0][0]).toMatchObject({ value: 0 });
+    // The P/L filled around 0 on top, the fall from the peak in a pane below.
+    expect(line.options.at(-2)).toMatchObject({
+      baseValue: { type: 'price', price: 0 },
+    });
+    expect(line.panes.slice(-2)).toEqual([0, 1]);
+    expect(line.paneHeight).toHaveBeenCalledWith(90);
+    // The pane below keeps its own numbers, but in its own colour (and on a
+    // shaded pane) so they do not read as the upper scale going on.
+    expect(line.scale).toHaveBeenCalledWith({
+      scaleMargins: { top: 0.3, bottom: 0.25 },
+    });
+    expect(line.scale).toHaveBeenCalledWith({
+      textColor: expect.any(String),
+    });
+    expect(line.createPriceLine).toHaveBeenCalledWith(
+      expect.objectContaining({ price: 0 }),
+    );
+    // 0 then +5: the peak is the last day, and nothing ever fell.
+    const curve = screen.getByRole('region', { name: 'Equity curve' });
+    expect(curve.textContent).toContain('Highest point+5.00');
+    expect(curve.textContent).toContain('on 01/11');
+    expect(curve.textContent).toContain('Deepest daily fall—');
+    expect(within(curve).getByText('Below the peak')).toBeTruthy();
+    expect(line.markers.mock.calls.at(-1)?.[1]).toEqual([
+      expect.objectContaining({ position: 'aboveBar', text: 'Peak +5.00' }),
+    ]);
   });
 
   it('shows the lock when the server refuses a paid read', async () => {
@@ -525,11 +566,18 @@ describe('SCR-23 performance dashboard', () => {
         insights: vi.fn(async () => FULL_INSIGHTS),
       });
       await open(performance, PREMIUM);
-      const card = await screen.findByRole('region', { name: 'AI review' });
+      // The banner takes the place of the card while the review loads.
+      await screen.findByRole('button', { name: 'Analyse now' });
+      let card = screen.getByRole('region', { name: 'AI review' });
+      // The banner: what the review holds and what it costs.
       expect(
         await within(card).findByText(
-          'Uses one AI question of today and is written in English and Vietnamese at once. While the figures stay the same it is shown again free, in either language.',
+          'Let AI analyse the trades you have made',
         ),
+      ).toBeTruthy();
+      expect(within(card).getByText('Repeated mistakes')).toBeTruthy();
+      expect(
+        within(card).getByText('Uses 1 AI question of today'),
       ).toBeTruthy();
       expect(performance.review).toHaveBeenCalledWith(
         expect.objectContaining({ source: 'SIMULATED' }),
@@ -538,8 +586,13 @@ describe('SCR-23 performance dashboard', () => {
       );
       const user = userEvent.setup();
       await user.click(
-        await within(card).findByRole('button', { name: 'Write my review' }),
+        await within(card).findByRole('button', { name: 'Analyse now' }),
       );
+      // The written review takes the banner's place.
+      await screen.findByText(
+        'Your expectancy is negative, mostly from widened stops.',
+      );
+      card = screen.getByRole('region', { name: 'AI review' });
       expect(
         await within(card).findByText(
           'Your expectancy is negative, mostly from widened stops.',
@@ -550,6 +603,19 @@ describe('SCR-23 performance dashboard', () => {
         name: 'For the next two weeks',
       });
       expect(within(actions).getAllByRole('listitem')).toHaveLength(3);
+      // At the top of the page only the summary and the actions show; what
+      // works and what costs you open on demand.
+      const more = within(card).getByRole('button', {
+        name: 'Show what works and what costs you',
+      });
+      expect(more.getAttribute('aria-expanded')).toBe('false');
+      expect(
+        within(card).queryByRole('region', { name: 'What costs you' }),
+      ).toBeNull();
+      await user.click(more);
+      expect(
+        within(card).getByRole('region', { name: 'What costs you' }),
+      ).toBeTruthy();
       // D-173 (5): a cited figure reads as words, not as its code.
       expect(
         within(card).getByText('Lesson: stop loss widened · cost'),
@@ -562,7 +628,7 @@ describe('SCR-23 performance dashboard', () => {
         within(card).getByRole('link', { name: 'Ask the AI more' }),
       ).toHaveProperty('href', expect.stringContaining('/ai/my-trading'));
       expect(
-        within(card).queryByRole('button', { name: 'Write my review' }),
+        within(card).queryByRole('button', { name: 'Analyse now' }),
       ).toBeNull();
     });
 
@@ -639,14 +705,15 @@ describe('SCR-23 performance dashboard', () => {
         }),
       });
       await open(performance, PREMIUM);
-      const card = await screen.findByRole('region', { name: 'AI review' });
+      await screen.findByRole('button', { name: 'Analyse now' });
+      const card = screen.getByRole('region', { name: 'AI review' });
       const user = userEvent.setup();
       await user.click(
-        await within(card).findByRole('button', { name: 'Write my review' }),
+        await within(card).findByRole('button', { name: 'Analyse now' }),
       );
       expect(await within(card).findByRole('alert')).toBeTruthy();
       expect(
-        within(card).getByRole('button', { name: 'Write my review' }),
+        within(card).getByRole('button', { name: 'Analyse now' }),
       ).toBeTruthy();
     });
   });
@@ -662,8 +729,13 @@ describe('SCR-23 performance dashboard', () => {
       expect(
         within(verdict).getByText('Too few trades to judge: 4 of 20'),
       ).toBeTruthy();
+      // No "so" between the win rate and the expectancy: the win rate counts
+      // every trade, the expectancy only those with R, and here 3 of 4 have it.
       expect(verdict.textContent).toContain(
-        'You win 67% of trades; a win averages +1.20R and a loss -1.00R, so each trade earns +0.40R on average.',
+        'Win rate 67%; a win averages +1.20R and a loss -1.00R.',
+      );
+      expect(verdict.textContent).toContain(
+        'The expectancy counts the 3 of 4 trades with a stop loss; a trade without one has no R.',
       );
       const lessons = screen.getByRole('region', { name: 'What to fix first' });
       expect(within(lessons).getAllByRole('listitem')).toHaveLength(1);
@@ -687,7 +759,7 @@ describe('SCR-23 performance dashboard', () => {
       );
     });
 
-    it('shows PRO the waterfall from the result the plans allowed to the net P/L', async () => {
+    it('shows PRO what was lost as shares, the largest first, and the missed profit apart', async () => {
       await open(
         service({
           summary: vi.fn(async () => ({ ...SUMMARY, advanced: ADVANCED })),
@@ -695,26 +767,138 @@ describe('SCR-23 performance dashboard', () => {
         }),
         PRO,
       );
-      // −17 + 1 + 5 + 7 + 1 − 0 = −3 before the leaks.
-      const steps = await screen.findByRole('list', {
-        name: 'Waterfall from -3.00 USDT to a net P/L of -17.00 USDT',
+      const leaks = await screen.findByRole('region', {
+        name: 'Where did the money go?',
       });
-      const rows = within(steps).getAllByRole('listitem');
+      // Lost 5 + 1 + 1 = 7; the 7 given back is a missed profit, not a loss.
+      expect(leaks.textContent).toContain(
+        'You lost 7.00 USDT through 3 leaks.',
+      );
+      expect(leaks.textContent).toContain(
+        'The largest is Losses beyond the stop, at 72%.',
+      );
+      const shares = within(leaks).getByRole('list', {
+        name: 'Share of each leak',
+      });
+      // 5, 1 and 1 of 7: 71 + 14 + 14 would make 99; the shares add up to 100.
       expect(
-        rows.map(
-          (row) => row.firstElementChild?.firstElementChild?.textContent,
-        ),
+        within(shares)
+          .getAllByRole('listitem')
+          .map((item) => item.getAttribute('aria-label')),
       ).toEqual([
-        'Result without the leaks',
-        'Late entries',
-        'Losses beyond the stop',
-        'Profit given back before a manual close',
-        'Fees',
-        'Funding',
-        'Net P/L',
+        'Losses beyond the stop 72%',
+        'Fees 14%',
+        'Worse fills than planned 14%',
       ]);
-      expect(rows[3]?.textContent).toContain('1 trades · 1.40R');
-      expect(rows[3]?.textContent).toContain('-7.00 USDT');
+      const rows = within(
+        within(leaks).getByRole('list', { name: 'Where did the money go?' }),
+      ).getAllByRole('listitem');
+      expect(rows).toHaveLength(3);
+      expect(rows[0]?.textContent).toContain('-5.00 USDT');
+      expect(rows[0]?.textContent).toContain('1 trades · 1.00R');
+      expect(
+        within(rows[0]!).getByRole('link', { name: 'See 1 trades' }),
+      ).toHaveProperty(
+        'href',
+        expect.stringContaining('/journal?leak=LOSS_BEYOND_STOP'),
+      );
+      expect(rows[2]?.textContent).toContain('estimate');
+      expect(
+        within(rows[2]!).getByRole('link', { name: 'See 1 trades' }),
+      ).toHaveProperty(
+        'href',
+        expect.stringContaining('/journal?leak=LATE_ENTRY'),
+      );
+      expect(leaks.textContent).toContain(
+        'Missed profit · not counted as a loss',
+      );
+      expect(leaks.textContent).toContain(
+        '1 manual closes had been up 7.00 USDT more than where you closed (1.40R).',
+      );
+      expect(
+        within(leaks).getAllByRole('link', { name: 'See 1 trades' }).at(-1),
+      ).toHaveProperty(
+        'href',
+        expect.stringContaining('/journal?leak=GIVEBACK'),
+      );
+    });
+
+    it('pages the lessons five at a time, numbered across pages', async () => {
+      const user = userEvent.setup();
+      const lesson = (
+        code: PerformanceInsights['lessons'][number]['code'],
+        amount: string,
+      ) => ({
+        code,
+        trades: 5,
+        expectancyR: null,
+        baseline: null,
+        baselineR: null,
+        impactR: null,
+        impactAmount: amount,
+      });
+      await open(
+        service({
+          summary: vi.fn(async () => ({ ...SUMMARY, advanced: ADVANCED })),
+          insights: vi.fn(async () => ({
+            ...FULL_INSIGHTS,
+            lessonsHidden: 0,
+            lessons: [
+              lesson('AFTER_LOSS', '60.00000000'),
+              lesson('STOP_WIDENED', '50.00000000'),
+              lesson('MANUAL_CLOSE', '40.00000000'),
+              lesson('LATE_ENTRY', '30.00000000'),
+              lesson('LOSS_BEYOND_STOP', '20.00000000'),
+              lesson('NO_STOP_LOSS', '10.00000000'),
+            ],
+          })),
+        }),
+        PRO,
+      );
+      const lessons = await screen.findByRole('region', {
+        name: 'What to fix first',
+      });
+      expect(within(lessons).getAllByRole('listitem')).toHaveLength(5);
+      await user.click(within(lessons).getByRole('button', { name: 'Page 2' }));
+      const rest = within(lessons).getAllByRole('listitem');
+      expect(rest).toHaveLength(1);
+      expect(rest[0]?.textContent).toContain('6');
+      expect(rest[0]?.textContent).toContain('10.00 USDT');
+    });
+
+    it('keeps funding received out of what was lost and says when nothing leaked', async () => {
+      const zero = { trades: 0, amount: '0.00000000', r: '0.00000000' };
+      await open(
+        service({
+          summary: vi.fn(async () => ({ ...SUMMARY, advanced: ADVANCED })),
+          insights: vi.fn(async () => ({
+            ...FULL_INSIGHTS,
+            leaks: {
+              netPnl: '3.00000000',
+              lateEntry: zero,
+              lossBeyondStop: zero,
+              givebackBeforeManualClose: zero,
+              fees: '0.00000000',
+              funding: '3.00000000',
+            },
+          })),
+        }),
+        PRO,
+      );
+      const leaks = await screen.findByRole('region', {
+        name: 'Where did the money go?',
+      });
+      expect(leaks.textContent).toContain('Nothing leaked this period.');
+      expect(
+        within(leaks).queryByRole('list', { name: 'Share of each leak' }),
+      ).toBeNull();
+      const rows = within(
+        within(leaks).getByRole('list', { name: 'Where did the money go?' }),
+      ).getAllByRole('listitem');
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.textContent).toContain('Funding received');
+      expect(rows[0]?.textContent).toContain('+3.00 USDT');
+      expect(leaks.textContent).not.toContain('Missed profit');
     });
 
     it('compares PRO trades as planned with those off plan and words the lesson against the baseline', async () => {

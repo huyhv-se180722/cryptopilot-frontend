@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EquityPoint, JournalTrade } from '../../../types/domain';
 import { addDays, businessDay, isDay } from '../../../utils/business-day';
-import { equityCurve } from './equity-curve';
+import { curveSummary, equityCurve } from './equity-curve';
 import { lessonTradesPath } from './journal-view';
 import { readView, viewFilter, viewParams } from './performance-view';
 import { tradeResult } from './trade-result';
@@ -125,6 +125,47 @@ describe('equity curve', () => {
 
   it('has nothing to draw without an exit', () => {
     expect(equityCurve([], '2026-11-01')).toEqual([]);
+  });
+});
+
+describe('equity curve summary', () => {
+  it('gives the last value, the highest point and the deepest fall from its peak', () => {
+    const summary = curveSummary(
+      equityCurve(
+        [
+          point('2026-11-01', '14.10000000'),
+          point('2026-11-02', '-19.20000000'),
+          point('2026-11-03', '-43.21000000'),
+          point('2026-11-04', '13.78000000'),
+        ],
+        '2026-10-31',
+      ),
+    );
+    expect(summary).toEqual({
+      last: '13.78000000',
+      peak: { day: '2026-11-01', value: '14.10000000' },
+      deepest: {
+        day: '2026-11-03',
+        drawdown: '-57.31',
+        cumulative: '-43.21000000',
+        fromDay: '2026-11-01',
+      },
+    });
+  });
+
+  it('has no peak when the curve never rises above 0, and falls from the start', () => {
+    const summary = curveSummary(
+      equityCurve([point('2026-11-02', '-3.00000000')], '2026-11-01'),
+    );
+    expect(summary?.peak).toBeNull();
+    expect(summary?.deepest).toMatchObject({
+      day: '2026-11-02',
+      fromDay: '2026-11-01',
+    });
+  });
+
+  it('has nothing without a point', () => {
+    expect(curveSummary([])).toBeNull();
   });
 });
 

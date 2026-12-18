@@ -1,6 +1,7 @@
 import type {
   MarketType,
   PerformanceFilter,
+  PerformanceLeak,
   PerformanceLessonCode,
   PerformanceSource,
   PositionStatus,
@@ -39,6 +40,8 @@ export interface JournalView {
   strategyId: string;
   /** Only the trades of a lesson of the Performance page (D-172). */
   lesson: PerformanceLessonCode | '';
+  /** Only the trades of a leak of the Performance page; never with a lesson. */
+  leak: PerformanceLeak | '';
   page: number;
 }
 
@@ -51,6 +54,12 @@ export const JOURNAL_LESSONS: readonly PerformanceLessonCode[] = [
   'AFTER_LOSS',
 ];
 
+export const JOURNAL_LEAKS: readonly PerformanceLeak[] = [
+  'LATE_ENTRY',
+  'LOSS_BEYOND_STOP',
+  'GIVEBACK',
+];
+
 const oneOf = <T extends string>(
   values: readonly T[],
   value: string | null,
@@ -59,6 +68,7 @@ const oneOf = <T extends string>(
 export function readJournalView(params: URLSearchParams): JournalView {
   const day = (value: string | null) =>
     value !== null && isDay(value) ? value : '';
+  const lesson = oneOf(JOURNAL_LESSONS, params.get('lesson'));
   return {
     status: oneOf(JOURNAL_STATUSES, params.get('status')),
     market: marketOfParam(params.get('market')),
@@ -68,7 +78,9 @@ export function readJournalView(params: URLSearchParams): JournalView {
     to: day(params.get('to')),
     result: oneOf(JOURNAL_RESULTS, params.get('result')),
     strategyId: params.get('strategy') ?? '',
-    lesson: oneOf(JOURNAL_LESSONS, params.get('lesson')),
+    lesson,
+    // The API takes one or the other; a lesson in the URL wins.
+    leak: lesson ? '' : oneOf(JOURNAL_LEAKS, params.get('leak')),
     page: Math.max(1, Math.trunc(Number(params.get('page'))) || 1),
   };
 }
@@ -87,6 +99,7 @@ export interface JournalQuery {
   result?: TradeResult;
   strategyId?: string;
   lesson?: PerformanceLessonCode;
+  leak?: PerformanceLeak;
 }
 
 export function journalQuery(view: JournalView): JournalQuery {
@@ -95,10 +108,11 @@ export function journalQuery(view: JournalView): JournalQuery {
     ...(view.status ? { status: view.status } : {}),
     ...(view.market === 'all' ? {} : { market: view.market }),
     ...(view.pairId ? { pairId: view.pairId } : {}),
-    // With a lesson the API reads no source as SIMULATED; the page means all.
+    // With a lesson or a leak the API reads no source as SIMULATED; the page
+    // means all.
     ...(view.source
       ? { source: view.source }
-      : view.lesson
+      : view.lesson || view.leak
         ? { source: 'ALL' as const }
         : {}),
     ...(view.from ? { from: view.from } : {}),
@@ -106,6 +120,7 @@ export function journalQuery(view: JournalView): JournalQuery {
     ...(view.result ? { result: view.result } : {}),
     ...(view.strategyId ? { strategyId: view.strategyId } : {}),
     ...(view.lesson ? { lesson: view.lesson } : {}),
+    ...(view.leak ? { leak: view.leak } : {}),
   };
 }
 
@@ -118,7 +133,21 @@ export function lessonTradesPath(
   filter: PerformanceFilter,
   lesson: PerformanceLessonCode,
 ): string {
-  const params = new URLSearchParams({ lesson });
+  return tradesPath(filter, new URLSearchParams({ lesson }));
+}
+
+/** The journal address listing exactly the trades of a leak (D-169 (2)). */
+export function leakTradesPath(
+  filter: PerformanceFilter,
+  leak: PerformanceLeak,
+): string {
+  return tradesPath(filter, new URLSearchParams({ leak }));
+}
+
+function tradesPath(
+  filter: PerformanceFilter,
+  params: URLSearchParams,
+): string {
   if (filter.source !== 'ALL') params.set('source', filter.source);
   if (filter.market) params.set('market', filter.market);
   if (filter.pairId) params.set('pair', filter.pairId);

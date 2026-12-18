@@ -189,6 +189,43 @@ describe('SCR-20 trading journal', () => {
     );
   });
 
+  it('lists exactly the trades of a leak, never with a lesson, and clears it', async () => {
+    const user = userEvent.setup();
+    const journal = service();
+    await open(journal, '/journal?leak=GIVEBACK&from=2026-11-01');
+    await screen.findByRole('table');
+    expect(journal.list).toHaveBeenLastCalledWith(
+      {
+        page: 1,
+        pageSize: 10,
+        source: 'ALL',
+        from: '2026-11-01',
+        leak: 'GIVEBACK',
+      },
+      expect.anything(),
+    );
+    expect(screen.getByRole('status').textContent).toContain(
+      'Trades behind "Missed profit"',
+    );
+    await user.click(screen.getByRole('button', { name: 'Show every trade' }));
+    await waitFor(() =>
+      expect(journal.list).toHaveBeenLastCalledWith(
+        { page: 1, pageSize: 10, from: '2026-11-01' },
+        expect.anything(),
+      ),
+    );
+  });
+
+  it('reads a lesson over a leak, as the API takes only one', async () => {
+    const journal = service();
+    await open(journal, '/journal?lesson=LATE_ENTRY&leak=LATE_ENTRY');
+    await screen.findByRole('table');
+    expect(journal.list).toHaveBeenLastCalledWith(
+      { page: 1, pageSize: 10, source: 'ALL', lesson: 'LATE_ENTRY' },
+      expect.anything(),
+    );
+  });
+
   it('ignores filter values the page does not offer', async () => {
     const journal = service();
     await open(journal, '/journal?source=ALL&result=MAYBE&from=yesterday');

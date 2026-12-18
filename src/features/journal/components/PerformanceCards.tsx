@@ -93,15 +93,16 @@ export function PerformanceCards({ summary }: { summary: PerformanceSummary }) {
         id: 'factor',
         label: p.profitFactor,
         value: <RatioValue value={advanced.profitFactor} />,
+        // What the factor is made of; the expectancy in R has its own card.
         note: formatCopy(p.kpiFactorNote, {
-          r:
-            advanced.averageRealizedR === null
+          win:
+            advanced.averageWin === null
               ? '—'
-              : planRatio(advanced.averageRealizedR),
-          rr:
-            advanced.averagePlannedRiskReward === null
+              : withSign(planAmount(advanced.averageWin)),
+          loss:
+            advanced.averageLoss === null
               ? '—'
-              : planRatio(advanced.averagePlannedRiskReward),
+              : withSign(planAmount(advanced.averageLoss)),
         }),
       },
       {
@@ -206,7 +207,11 @@ export function PerformanceAdvancedCard({
           label={p.averageRealizedR}
           hint={formatCopy(p.tradesWithR, { count: advanced.tradesWithR })}
         >
-          <RatioValue value={advanced.averageRealizedR} />
+          {advanced.averageRealizedR === null ? (
+            <RatioValue value={null} />
+          ) : (
+            <NumericText signed value={planRatio(advanced.averageRealizedR)} />
+          )}
         </Metric>
         <Metric label={p.maxConsecutiveLosses}>
           <NumericText value={String(advanced.maxConsecutiveLosses)} />
