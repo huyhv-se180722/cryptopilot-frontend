@@ -48,7 +48,7 @@ function Figure({
   return (
     <div className="min-w-0">
       <p className="text-xs text-muted">{label}</p>
-      <p className="text-lg font-semibold">{value}</p>
+      <p className="text-xl font-semibold">{value}</p>
       {note && <p className="text-xs text-muted-dim">{note}</p>}
     </div>
   );

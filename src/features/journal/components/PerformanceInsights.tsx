@@ -382,7 +382,7 @@ export function InsightLeaksCard({
       <div className="px-4 py-4">
         {top ? (
           <>
-            <p className="text-lg font-semibold text-fg">
+            <p className="text-base font-semibold text-fg">
               {formatCopy(p.leaksTotal, {
                 amount: planAmount(total),
                 count: lost.length,

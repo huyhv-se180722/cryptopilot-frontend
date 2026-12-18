@@ -79,17 +79,17 @@ function ReviewBanner({
         />
       </svg>
       <div className="relative flex min-w-0 flex-1 flex-col gap-2.5">
-        <span className="self-start rounded-full border border-white/15 bg-white/[0.08] px-3 py-1 text-xs font-semibold uppercase tracking-[0.08em] text-[#c7cdff]">
+        <span className="self-start rounded-full border border-white/15 bg-white/[0.08] px-3 py-1 text-xs font-semibold text-[#c7cdff]">
           {p.reviewBadge}
         </span>
-        <h2 className="m-0 text-[22px] font-bold leading-tight text-white md:text-[26px]">
+        <h2 className="m-0 text-xl font-bold leading-tight text-white md:text-2xl">
           {p.reviewInvite}
         </h2>
         <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
           {chips.map(({ label, icon: Icon, color }) => (
             <li
               key={label}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-white/[0.07] px-2.5 py-1 text-[13px] text-[#e6e9ff]"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-white/[0.07] px-2.5 py-1 text-sm text-[#e6e9ff]"
             >
               <Icon
                 size={14}
@@ -114,7 +114,7 @@ function ReviewBanner({
             <ArrowRight size={18} strokeWidth={2.2} aria-hidden="true" />
           )}
         </button>
-        <span className="text-[13px] text-[#c7cdff]">{quota}</span>
+        <span className="text-xs text-[#c7cdff]">{quota}</span>
         {error}
       </div>
     </section>
