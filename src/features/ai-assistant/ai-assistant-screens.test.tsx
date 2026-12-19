@@ -9,6 +9,7 @@ import {
 } from '../../pages/trader/AiAssistantPage';
 import { AiChatBubble, OPEN_AI_BUBBLE_EVENT } from './components/AiChatBubble';
 import type {
+  AdminSettingService,
   AiAdminService,
   AiService,
   MarketService,
@@ -954,6 +955,16 @@ const KEYS: AiKeyOverview = {
     geminiKey('news:m2Ve', 'REFUSED', 0, 1240, '403'),
     geminiKey('chat:a1F3', 'UNUSED', 0, 37),
   ],
+  newsBackup: {
+    enabled: false,
+    dailyLimit: 100,
+    usedToday: 0,
+    model: 'google/gemini-3.5-flash-lite',
+    key: {
+      ...geminiKey('news_backup:ZZZZ', 'UNUSED', 0, 0),
+      group: 'NEWS_BACKUP',
+    },
+  },
 };
 
 describe('AI configuration console (SCR-42, UC-50)', () => {
@@ -1053,6 +1064,110 @@ describe('AI configuration console (SCR-42, UC-50)', () => {
     expect(screen.getAllByText('No key.')).toHaveLength(2);
   });
 
+  it('says what the news backup is, and the administrator alone turns it on and off', async () => {
+    const user = userEvent.setup();
+    let enabled = false;
+    const updates: [string, string][] = [];
+    const settings: AdminSettingService = {
+      list: async () => [],
+      update: async (key, value) => {
+        updates.push([key, value]);
+        enabled = value === 'true';
+        return {
+          key,
+          value,
+          valueType: 'BOOLEAN',
+          description: '',
+          min: null,
+          max: null,
+          updatedBy: 'admin',
+          updatedAt: AT,
+        };
+      },
+    };
+    await openConsole(
+      adminService({
+        keys: async () => ({
+          ...KEYS,
+          newsBackup: { ...KEYS.newsBackup!, enabled, usedToday: 7 },
+        }),
+      }),
+      settings,
+    );
+
+    expect(
+      await screen.findByText(
+        'paid · Gemini 3.5 Flash-Lite on OpenRouter, used only when all 3 news Gemini keys are unavailable',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText('Today 7 of 100 articles')).toBeTruthy();
+    const backup = screen.getByRole('region', {
+      name: 'News backup (OpenRouter)',
+    });
+    expect(within(backup).getAllByRole('row')[1]?.textContent).toContain(
+      '…ZZZZNot used yet',
+    );
+    const toggle = screen.getByRole('switch', {
+      name: /^Use the backup for news/,
+    }) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+
+    await user.click(toggle);
+    expect(await screen.findByText('News backup turned on.')).toBeTruthy();
+    await waitFor(() => expect(toggle.checked).toBe(true));
+    await user.click(toggle);
+    expect(await screen.findByText('News backup turned off.')).toBeTruthy();
+    await waitFor(() => expect(toggle.checked).toBe(false));
+    expect(updates).toEqual([
+      ['AI_NEWS_BACKUP_ENABLED', 'true'],
+      ['AI_NEWS_BACKUP_ENABLED', 'false'],
+    ]);
+  });
+
+  it('cannot turn the news backup on without an OpenRouter key, and says when today is used up', async () => {
+    await openConsole(
+      adminService({
+        keys: async () => ({
+          ...KEYS,
+          newsBackup: { ...KEYS.newsBackup!, model: null, key: null },
+        }),
+      }),
+    );
+
+    const toggle = (await screen.findByRole('switch', {
+      name: /^Use the backup for news/,
+    })) as HTMLInputElement;
+    expect(toggle.disabled).toBe(true);
+    expect(
+      screen.getByText(
+        'The AI Service has no OpenRouter key, so the backup cannot be turned on.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText(/the backup model on OpenRouter/)).toBeTruthy();
+  });
+
+  it('lets the administrator turn off a backup whose daily limit is reached', async () => {
+    await openConsole(
+      adminService({
+        keys: async () => ({
+          ...KEYS,
+          newsBackup: { ...KEYS.newsBackup!, enabled: true, usedToday: 100 },
+        }),
+      }),
+    );
+
+    const toggle = (await screen.findByRole('switch', {
+      name: /^Use the backup for news/,
+    })) as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    expect(toggle.disabled).toBe(false);
+    expect(
+      screen.getByText(
+        /limit reached, news uses the free keys only until 00:00/,
+      ),
+    ).toBeTruthy();
+  });
+
   it('keeps the AI chat usable when the keys cannot be read, and reads them again on demand', async () => {
     const user = userEvent.setup();
     let down = true;
@@ -1076,12 +1191,15 @@ describe('AI configuration console (SCR-42, UC-50)', () => {
     expect(await screen.findByText('$6.58')).toBeTruthy();
   });
 
-  async function openConsole(aiAdmin: AiAdminService) {
+  async function openConsole(
+    aiAdmin: AiAdminService,
+    adminSettings?: AdminSettingService,
+  ) {
     return renderRoutes(
       [page('/admin/ai-config', <AdminAiConfigPage />)],
       '/admin/ai-config',
       fakeAuth({ restoreSession: async () => admin }),
-      { aiAdmin },
+      adminSettings ? { aiAdmin, adminSettings } : { aiAdmin },
     );
   }
 

@@ -8,6 +8,7 @@ import type {
   AiKeyState,
   AiKeyStatus,
   AiModelUsage,
+  AiNewsBackup,
   AiOpenRouterStatus,
   AiUsage,
   AiConversationTopic,
@@ -196,7 +197,12 @@ export function decodeAiConfigurations(
   return list(body, 'configurations').map(decodeAiConfiguration);
 }
 
-const KEY_GROUPS: readonly AiKeyGroup[] = ['NEWS', 'CHAT', 'OPENROUTER'];
+const KEY_GROUPS: readonly AiKeyGroup[] = [
+  'NEWS',
+  'CHAT',
+  'OPENROUTER',
+  'NEWS_BACKUP',
+];
 const KEY_STATES: readonly AiKeyState[] = [
   'UNUSED',
   'OK',
@@ -259,6 +265,21 @@ function decodeAiOpenRouter(body: unknown): AiOpenRouterStatus | null {
   };
 }
 
+function decodeAiNewsBackup(body: unknown): AiNewsBackup | null {
+  if (body === null || body === undefined) return null;
+  const value = record(body, 'newsBackup');
+  return {
+    enabled: flag(value.enabled, 'enabled'),
+    dailyLimit: integer(value.dailyLimit, 'dailyLimit'),
+    usedToday: integer(value.usedToday, 'usedToday'),
+    model: nullableText(value.model, 'model'),
+    key:
+      value.key === null || value.key === undefined
+        ? null
+        : decodeAiKeyStatus(value.key),
+  };
+}
+
 /** `AiKeyOverviewResponse` of `GET /admin/ai-keys` (UC-50). */
 export function decodeAiKeyOverview(body: unknown): AiKeyOverview {
   const value = record(body, 'keys');
@@ -267,5 +288,6 @@ export function decodeAiKeyOverview(body: unknown): AiKeyOverview {
     serviceReachable: flag(value.serviceReachable, 'serviceReachable'),
     openRouter: decodeAiOpenRouter(value.openRouter),
     keys: list(value.keys, 'keys').map(decodeAiKeyStatus),
+    newsBackup: decodeAiNewsBackup(value.newsBackup),
   };
 }

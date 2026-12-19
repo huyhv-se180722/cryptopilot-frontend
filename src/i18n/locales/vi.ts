@@ -4066,6 +4066,19 @@ export const vi: PartialCopy = {
     stateUNKNOWN: 'Chưa rõ',
     hintRATE_LIMITED: 'Tự dùng lại khi hết giới hạn',
     hintREFUSED: 'Nhà cung cấp không nhận key này nữa',
+    newsBackupTitle: 'Dự phòng cho tin tức (OpenRouter)',
+    newsBackupRole:
+      'trả phí · {model} trên OpenRouter, chỉ dùng khi cả {count} key Gemini tin tức không sẵn sàng',
+    newsBackupModelUnknown: 'model dự phòng',
+    newsBackupSwitch: 'Dùng dự phòng cho tin tức',
+    newsBackupSwitchHint:
+      'Chỉ admin bật hoặc tắt. Tắt: tin tức chỉ dùng các key Gemini miễn phí.',
+    newsBackupMissing:
+      'AI Service chưa có key OpenRouter nên chưa bật được dự phòng.',
+    newsBackupToday: 'Hôm nay {used}/{limit} bài',
+    newsBackupSpent: 'đã hết lượt, tin tức chỉ dùng key miễn phí đến 00:00',
+    newsBackupOn: 'Đã bật dự phòng cho tin tức.',
+    newsBackupOff: 'Đã tắt dự phòng cho tin tức.',
     keysFootnote:
       'Số dư OpenRouter lấy trực tiếp từ OpenRouter. Lượt và token do hệ thống tự đếm từ ngày bật tính năng này. Google không cho xem số token còn lại của key Gemini; giới hạn miễn phí mở lại mỗi ngày.',
   },

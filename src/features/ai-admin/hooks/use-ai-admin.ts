@@ -5,6 +5,10 @@ import { useServices } from '../../../hooks/use-services';
 import type { AiConfigurationDraft } from '../../../types/domain';
 
 const CONFIGURATIONS_KEY = ['ai-admin', 'configurations'] as const;
+const KEYS_KEY = ['ai-admin', 'keys'] as const;
+
+/** The system setting that is the news backup's switch (UC-50). */
+export const NEWS_BACKUP_SETTING = 'AI_NEWS_BACKUP_ENABLED';
 
 /** Every AI configuration version, the newest first (SCR-42). */
 export function useAiConfigurations() {
@@ -46,8 +50,33 @@ export function useUpdateAiConfiguration() {
 export function useAiKeys() {
   const { aiAdmin } = useServices();
   return useQuery({
-    queryKey: ['ai-admin', 'keys'] as const,
+    queryKey: KEYS_KEY,
     queryFn: ({ signal }) => aiAdmin.keys(signal),
     refetchInterval: 60_000,
   });
+}
+
+/**
+ * Turns the news summaries' paid backup on or off (UC-50). Only the
+ * administrator does this; nothing turns it on by itself. It is a system
+ * setting, so the change is audited (BR-57) and applies to the next article.
+ */
+export function useSetNewsBackup() {
+  const { adminSettings } = useServices();
+  const client = useQueryClient();
+  return useMutation(
+    useCallback(
+      async (enabled: boolean) => {
+        try {
+          return await adminSettings.update(
+            NEWS_BACKUP_SETTING,
+            String(enabled),
+          );
+        } finally {
+          await client.invalidateQueries({ queryKey: KEYS_KEY });
+        }
+      },
+      [adminSettings, client],
+    ),
+  );
 }

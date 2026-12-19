@@ -1706,7 +1706,7 @@ export interface AiConfiguration {
   updatedBy: string | null;
 }
 /** What a key of the AI Service serves (UC-50). */
-export type AiKeyGroup = 'NEWS' | 'CHAT' | 'OPENROUTER';
+export type AiKeyGroup = 'NEWS' | 'CHAT' | 'OPENROUTER' | 'NEWS_BACKUP';
 /**
  * What the last call through a key showed. UNKNOWN: the AI Service could
  * not be asked, so only the counts are known.
@@ -1752,12 +1752,27 @@ export interface AiOpenRouterStatus {
   models: readonly AiModelUsage[];
 }
 /** `GET /admin/ai-keys` (SCR-42, UC-50). */
+/**
+ * The news summaries' paid backup on OpenRouter: only an administrator
+ * turns it on, and then it answers only when every free news key fails, at
+ * most `dailyLimit` articles a day.
+ */
+export interface AiNewsBackup {
+  enabled: boolean;
+  dailyLimit: number;
+  usedToday: number;
+  /** Its model on OpenRouter; null when there is no OpenRouter key or the AI Service did not answer. */
+  model: string | null;
+  key: AiKeyStatus | null;
+}
 export interface AiKeyOverview {
   checkedAt: ISODateTime;
   serviceReachable: boolean;
   openRouter: AiOpenRouterStatus | null;
   /** The Gemini keys, the news keys first. */
   keys: readonly AiKeyStatus[];
+  /** Null from a backend that has no backup yet. */
+  newsBackup: AiNewsBackup | null;
 }
 export interface AiConfigurationDraft {
   modelName: string;

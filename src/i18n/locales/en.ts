@@ -4076,6 +4076,19 @@ export const en = {
     stateUNKNOWN: 'Unknown',
     hintRATE_LIMITED: 'Used again once the limit opens',
     hintREFUSED: 'The provider no longer accepts this key',
+    newsBackupTitle: 'News backup (OpenRouter)',
+    newsBackupRole:
+      'paid · {model} on OpenRouter, used only when all {count} news Gemini keys are unavailable',
+    newsBackupModelUnknown: 'the backup model',
+    newsBackupSwitch: 'Use the backup for news',
+    newsBackupSwitchHint:
+      'Only an administrator turns it on or off. Off: news uses the free Gemini keys only.',
+    newsBackupMissing:
+      'The AI Service has no OpenRouter key, so the backup cannot be turned on.',
+    newsBackupToday: 'Today {used} of {limit} articles',
+    newsBackupSpent: 'limit reached, news uses the free keys only until 00:00',
+    newsBackupOn: 'News backup turned on.',
+    newsBackupOff: 'News backup turned off.',
     keysFootnote:
       'The OpenRouter credit comes from OpenRouter. Calls and tokens are counted by the system from the day this was turned on. Google does not report how many tokens a Gemini key has left; its free limits reset every day.',
   },

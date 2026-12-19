@@ -285,4 +285,49 @@ describe('AI key adapter (UC-50)', () => {
       }),
     ).toThrow('today.calls');
   });
+
+  it('reads the news backup with its switch, use and key, and none from an older backend', () => {
+    const backup = decodeAiKeyOverview({
+      ...KEY_OVERVIEW,
+      newsBackup: {
+        enabled: true,
+        dailyLimit: 100,
+        usedToday: 7,
+        model: 'google/gemini-3.5-flash-lite',
+        key: { ...KEY, id: 'news_backup:ZZZZ', group: 'NEWS_BACKUP' },
+      },
+    }).newsBackup;
+    expect(backup).toMatchObject({
+      enabled: true,
+      dailyLimit: 100,
+      usedToday: 7,
+      model: 'google/gemini-3.5-flash-lite',
+      key: { id: 'news_backup:ZZZZ', group: 'NEWS_BACKUP' },
+    });
+    expect(
+      decodeAiKeyOverview({
+        ...KEY_OVERVIEW,
+        newsBackup: {
+          enabled: false,
+          dailyLimit: 100,
+          usedToday: 0,
+          model: null,
+          key: null,
+        },
+      }).newsBackup,
+    ).toMatchObject({ model: null, key: null });
+    expect(decodeAiKeyOverview(KEY_OVERVIEW).newsBackup).toBeNull();
+    expect(() =>
+      decodeAiKeyOverview({
+        ...KEY_OVERVIEW,
+        newsBackup: {
+          enabled: 'yes',
+          dailyLimit: 100,
+          usedToday: 0,
+          model: null,
+          key: null,
+        },
+      }),
+    ).toThrow('enabled');
+  });
 });
