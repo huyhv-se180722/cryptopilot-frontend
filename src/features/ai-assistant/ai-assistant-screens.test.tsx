@@ -9,6 +9,7 @@ import {
 } from '../../pages/trader/AiAssistantPage';
 import { AiChatBubble, OPEN_AI_BUBBLE_EVENT } from './components/AiChatBubble';
 import type {
+  AdminSettingService,
   AiAdminService,
   AiService,
   MarketService,
@@ -18,6 +19,8 @@ import type {
   AiAnswerPush,
   AiConfiguration,
   AiConfigurationDraft,
+  AiKeyOverview,
+  AiKeyStatus,
   AiMessage,
   AiQuestion,
   AiQuota,
@@ -894,6 +897,76 @@ const CLOSED: AiConfiguration = {
   modelName: 'gemini-old',
 };
 
+const usage = (calls: number, tokens: number, cost = '0') => ({
+  calls,
+  inputTokens: tokens,
+  outputTokens: 0,
+  cost,
+});
+const geminiKey = (
+  id: string,
+  state: AiKeyStatus['state'],
+  today: number,
+  total: number,
+  lastError: string | null = null,
+): AiKeyStatus => ({
+  id,
+  group: id.startsWith('news') ? 'NEWS' : 'CHAT',
+  last4: id.slice(id.indexOf(':') + 1),
+  state,
+  lastUsedAt: null,
+  lastErrorAt: lastError ? '2026-12-18T07:05:00Z' : null,
+  lastError,
+  today: usage(today, today * 1000),
+  total: usage(total, total * 1000),
+});
+const KEYS: AiKeyOverview = {
+  checkedAt: '2026-12-18T07:32:00Z',
+  serviceReachable: true,
+  openRouter: {
+    key: {
+      ...geminiKey('openrouter:ZZZZ', 'OK', 146, 2318),
+      group: 'OPENROUTER',
+    },
+    totalCredits: '10.00000000',
+    totalUsage: '3.42000000',
+    keyLimit: '5',
+    keyLimitRemaining: '1.58',
+    keyLimitReset: null,
+    keyUsageDaily: '0.21',
+    keyUsageMonthly: '3.42',
+    keyExpiresAt: '2027-01-13T00:00:00Z',
+    models: [
+      {
+        model: 'google/gemini-3.5-flash-lite',
+        today: usage(132, 980_000, '0.09000000'),
+        total: usage(2051, 15_900_000, '1.38000000'),
+      },
+      {
+        model: 'anthropic/claude-haiku-5.5',
+        today: usage(14, 160_000, '0.00030000'),
+        total: usage(267, 2_700_000, '2.04000000'),
+      },
+    ],
+  },
+  keys: [
+    geminiKey('news:x7Lp', 'IN_USE', 64, 1912),
+    geminiKey('news:c4Rn', 'RATE_LIMITED', 50, 1874, '429'),
+    geminiKey('news:m2Ve', 'REFUSED', 0, 1240, '403'),
+    geminiKey('chat:a1F3', 'UNUSED', 0, 37),
+  ],
+  newsBackup: {
+    enabled: false,
+    dailyLimit: 100,
+    usedToday: 0,
+    model: 'google/gemini-3.5-flash-lite',
+    key: {
+      ...geminiKey('news_backup:ZZZZ', 'OK', 0, 0),
+      group: 'NEWS_BACKUP',
+    },
+  },
+};
+
 describe('AI configuration console (SCR-42, UC-50)', () => {
   function adminService(
     overrides: Partial<AiAdminService> = {},
@@ -907,70 +980,279 @@ describe('AI configuration console (SCR-42, UC-50)', () => {
         active: false,
       }),
       activate: async (id) => ({ ...OLD, id, active: true }),
+      keys: async () => KEYS,
       ...overrides,
     };
   }
 
-  async function openConsole(aiAdmin: AiAdminService) {
-    return renderRoutes(
-      [page('/admin/ai-config', <AdminAiConfigPage />)],
-      '/admin/ai-config',
-      fakeAuth({ restoreSession: async () => admin }),
-      { aiAdmin },
-    );
-  }
+  it('shows the OpenRouter credit and what each model spent, today with the total under it', async () => {
+    await openConsole(adminService());
 
-  it('starts a new version from the active one, checks the ranges, then saves it', async () => {
-    const user = userEvent.setup();
-    const created: AiConfigurationDraft[] = [];
+    const card = await screen.findByRole('region', { name: 'AI key status' });
+    expect(await within(card).findByText('$6.58')).toBeTruthy();
+    expect(
+      within(card).getByText(/spent \$3\.42 of \$10\.00 bought/),
+    ).toBeTruthy();
+    expect(
+      within(card).getByRole('img', { name: '34% of the credit used' }),
+    ).toBeTruthy();
+    expect(
+      within(card).getByText(
+        'Key limit: $1.58 left of $5.00 · Key expires 2027-01-13',
+      ),
+    ).toBeTruthy();
+    const models = within(card).getByRole('region', {
+      name: 'Model on OpenRouter',
+    });
+    const rows = within(models).getAllByRole('row').slice(1);
+    expect(rows.map((row) => row.textContent)).toEqual([
+      'Gemini 3.5 Flash-Lite132total 2,051980Ktotal 15.9M$0.09total $1.38',
+      'Claude Haiku 5.514total 267160Ktotal 2.7M$0.0003total $2.04',
+    ]);
+  });
+
+  it('lists the backup key and the news keys by their last characters, with what to do about each', async () => {
+    await openConsole(adminService());
+
+    const backup = await screen.findByRole('region', {
+      name: 'Backup key (free Gemini)',
+    });
+    expect(within(backup).getAllByRole('row')[1]?.textContent).toBe(
+      '…a1F3Not used yet0total 370total 37K—',
+    );
+    const news = screen.getByRole('region', { name: 'Gemini for news' });
+    const rows = within(news).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(3);
+    expect(rows[0]?.textContent).toContain('In use');
+    expect(rows[0]?.textContent).toContain('Answered in the last 15 minutes');
+    expect(rows[1]?.textContent).toContain('Hit the provider limit');
+    expect(rows[1]?.textContent).toContain('Used again once the limit opens');
+    expect(rows[1]?.textContent).toMatch(/\d{2}:\d{2} · 429$/);
+    expect(rows[2]?.textContent).toContain('Refused, replace the key');
+    expect(
+      screen.getByText(/Google does not report how many tokens/),
+    ).toBeTruthy();
+    expect(screen.queryByText(/did not answer/)).toBeNull();
+  });
+
+  it('says when the AI Service could not be asked, and when OpenRouter gave no credit', async () => {
     await openConsole(
       adminService({
-        create: async (draft) => {
-          created.push(draft);
-          return { ...ACTIVE, ...draft, id: 'v2', active: false };
+        keys: async () => ({
+          ...KEYS,
+          serviceReachable: false,
+          openRouter: {
+            ...KEYS.openRouter!,
+            totalCredits: null,
+            totalUsage: null,
+            keyLimit: null,
+            keyExpiresAt: null,
+            models: [],
+          },
+          keys: [],
+        }),
+      }),
+    );
+
+    expect(
+      await screen.findByText(/The AI Service did not answer/),
+    ).toBeTruthy();
+    expect(
+      screen.getByText('OpenRouter did not report the credit.'),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('region', { name: 'Model on OpenRouter' }),
+    ).toBeNull();
+    expect(screen.getAllByText('No key.')).toHaveLength(2);
+  });
+
+  it('says what the news backup is, and the administrator alone turns it on and off', async () => {
+    const user = userEvent.setup();
+    let enabled = false;
+    const updates: [string, string][] = [];
+    const settings: AdminSettingService = {
+      list: async () => [],
+      update: async (key, value) => {
+        updates.push([key, value]);
+        enabled = value === 'true';
+        return {
+          key,
+          value,
+          valueType: 'BOOLEAN',
+          description: '',
+          min: null,
+          max: null,
+          updatedBy: 'admin',
+          updatedAt: AT,
+        };
+      },
+    };
+    await openConsole(
+      adminService({
+        keys: async () => ({
+          ...KEYS,
+          newsBackup: { ...KEYS.newsBackup!, enabled, usedToday: 7 },
+        }),
+      }),
+      settings,
+    );
+
+    expect(
+      await screen.findByText(
+        'paid · Gemini 3.5 Flash-Lite on OpenRouter, used only when all 3 news Gemini keys are unavailable',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText('Today 7 of 100 calls')).toBeTruthy();
+    const backup = screen.getByRole('region', {
+      name: 'News backup (OpenRouter)',
+    });
+    expect(within(backup).getAllByRole('row')[1]?.textContent).toContain(
+      '…ZZZZWorkingValid, standing by',
+    );
+    const toggle = screen.getByRole('switch', {
+      name: /^Use the backup for news/,
+    }) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+
+    // Only the toggle itself answers: a click on its text or beside it does nothing.
+    await user.click(screen.getByText('Use the backup for news'));
+    await user.click(
+      screen.getByText(/Only an administrator turns it on or off/),
+    );
+    expect(toggle.checked).toBe(false);
+    expect(updates).toEqual([]);
+
+    await user.click(toggle);
+    expect(await screen.findByText('News backup turned on.')).toBeTruthy();
+    await waitFor(() => expect(toggle.checked).toBe(true));
+    await user.click(toggle);
+    expect(await screen.findByText('News backup turned off.')).toBeTruthy();
+    await waitFor(() => expect(toggle.checked).toBe(false));
+    expect(updates).toEqual([
+      ['AI_NEWS_BACKUP_ENABLED', 'true'],
+      ['AI_NEWS_BACKUP_ENABLED', 'false'],
+    ]);
+  });
+
+  it('cannot turn the news backup on without an OpenRouter key, and says when today is used up', async () => {
+    await openConsole(
+      adminService({
+        keys: async () => ({
+          ...KEYS,
+          newsBackup: { ...KEYS.newsBackup!, model: null, key: null },
+        }),
+      }),
+    );
+
+    const toggle = (await screen.findByRole('switch', {
+      name: /^Use the backup for news/,
+    })) as HTMLInputElement;
+    expect(toggle.disabled).toBe(true);
+    expect(
+      screen.getByText(
+        'The AI Service has no OpenRouter key, so the backup cannot be turned on.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText(/the backup model on OpenRouter/)).toBeTruthy();
+  });
+
+  it('lets the administrator turn off a backup whose daily limit is reached', async () => {
+    await openConsole(
+      adminService({
+        keys: async () => ({
+          ...KEYS,
+          newsBackup: { ...KEYS.newsBackup!, enabled: true, usedToday: 100 },
+        }),
+      }),
+    );
+
+    const toggle = (await screen.findByRole('switch', {
+      name: /^Use the backup for news/,
+    })) as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    expect(toggle.disabled).toBe(false);
+    expect(
+      screen.getByText(
+        /limit reached, news uses the free keys only until 00:00/,
+      ),
+    ).toBeTruthy();
+  });
+
+  it('keeps the AI chat usable when the keys cannot be read, and reads them again on demand', async () => {
+    const user = userEvent.setup();
+    let down = true;
+    await openConsole(
+      adminService({
+        keys: async () => {
+          if (down) throw new Error('down');
+          return KEYS;
         },
       }),
     );
 
-    await user.click(
-      await screen.findByRole('button', { name: /New version/ }),
-    );
-    const model = screen.getByLabelText('Model') as HTMLSelectElement;
-    expect(model.value).toBe('gemini-3.5-flash-lite');
-    expect([...model.options].map((option) => option.text)).toEqual([
-      'Gemini 3.5 Flash-Lite',
-      'Claude Haiku 5.5',
-    ]);
-    await user.selectOptions(model, 'Claude Haiku 5.5');
-    const temperature = screen.getByLabelText('Temperature (0-1)');
-    await user.clear(temperature);
-    await user.type(temperature, '1.5');
-    await user.click(screen.getByRole('button', { name: 'Save version' }));
-    expect(screen.getByText('Out of range.')).toBeTruthy();
-    expect(created).toEqual([]);
-
-    await user.clear(temperature);
-    await user.type(temperature, '0.5');
-    await user.click(screen.getByRole('button', { name: 'Save version' }));
-
-    await waitFor(() => expect(created).toHaveLength(1));
-    expect(created[0]).toMatchObject({
-      modelName: 'claude-haiku-5.5',
-      temperature: '0.5',
-    });
+    expect(
+      await screen.findByText('Could not load the key status.'),
+    ).toBeTruthy();
+    expect(
+      await screen.findByRole('button', { name: /^Update$/ }),
+    ).toBeTruthy();
+    down = false;
+    await user.click(screen.getByRole('button', { name: /Refresh/ }));
+    expect(await screen.findByText('$6.58')).toBeTruthy();
   });
 
-  it('shows the order the models are tried in, the free one always last', async () => {
+  async function openConsole(
+    aiAdmin: AiAdminService,
+    adminSettings?: AdminSettingService,
+  ) {
+    return renderRoutes(
+      [page('/admin/ai-config', <AdminAiConfigPage />)],
+      '/admin/ai-config',
+      fakeAuth({ restoreSession: async () => admin }),
+      adminSettings ? { aiAdmin, adminSettings } : { aiAdmin },
+    );
+  }
+
+  const steps = (region: HTMLElement) =>
+    within(region)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent);
+
+  /** A backend that keeps its versions: create adds one, activate switches. */
+  function versionStore(first: AiConfiguration[] = [ACTIVE, OLD]) {
+    let versions = first;
+    const created: AiConfigurationDraft[] = [];
+    const activated: string[] = [];
+    const service = adminService({
+      list: async () => versions,
+      create: async (draft) => {
+        created.push(draft);
+        const version = {
+          ...ACTIVE,
+          ...draft,
+          id: 'v' + (versions.length + 1),
+          active: false,
+        };
+        versions = [version, ...versions];
+        return version;
+      },
+      activate: async (id) => {
+        activated.push(id);
+        versions = versions.map((v) => ({ ...v, active: v.id === id }));
+        return versions.find((v) => v.id === id)!;
+      },
+    });
+    return { service, created, activated };
+  }
+
+  it('shows only the AI chat in use: the order, the settings, and the prompt on demand', async () => {
     const user = userEvent.setup();
     await openConsole(adminService());
-    const steps = (region: HTMLElement) =>
-      within(region)
-        .getAllByRole('listitem')
-        .map((item) => item.textContent);
 
+    const chat = await screen.findByRole('region', { name: 'AI chat in use' });
     expect(
       steps(
-        await screen.findByRole('region', {
+        within(chat).getByRole('region', {
           name: 'Order the models are tried in',
         }),
       ),
@@ -979,55 +1261,255 @@ describe('AI configuration console (SCR-42, UC-50)', () => {
       '2.Claude Haiku 5.5PaidWhen the first one fails',
       '3.Gemini 3.5 Flash-LiteFreeWhen both paid models fail, automatic',
     ]);
+    expect(within(chat).getByText('0.30')).toBeTruthy();
+    expect(within(chat).getByText('1024')).toBeTruthy();
+    expect(within(chat).getByText('Chỉ để tham khảo.')).toBeTruthy();
+    expect(within(chat).getByText(/^Last updated /)).toBeTruthy();
+    // The older version is the backend's history, not a row here.
+    expect(screen.queryByRole('button', { name: /Activate/ })).toBeNull();
 
-    await user.click(screen.getByRole('button', { name: /New version/ }));
-    const dialog = screen.getByRole('dialog');
-    await user.selectOptions(
-      within(dialog).getByLabelText('Model'),
+    const prompt = within(chat).getByText('Explain, never advise.');
+    expect(prompt.closest('details')?.open).toBe(false);
+    await user.click(within(chat).getByText('Show the system prompt'));
+    expect(prompt.closest('details')?.open).toBe(true);
+  });
+
+  it('updates the AI chat in one step: the change is saved and in use at once', async () => {
+    const user = userEvent.setup();
+    const store = versionStore();
+    await openConsole(store.service);
+
+    await user.click(await screen.findByRole('button', { name: /^Update$/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Update the AI chat' });
+    const save = within(dialog).getByRole('button', { name: 'Update' });
+    // Nothing changed yet: nothing to save.
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+
+    const model = within(dialog).getByLabelText(
+      'Paid model that answers first (OpenRouter)',
+    ) as HTMLSelectElement;
+    expect([...model.options].map((option) => option.text)).toEqual([
+      'Gemini 3.5 Flash-Lite',
       'Claude Haiku 5.5',
-    );
+    ]);
+    await user.selectOptions(model, 'Claude Haiku 5.5');
     expect(steps(within(dialog).getByRole('region'))).toEqual([
       '1.Claude Haiku 5.5PaidAnswers every question',
       '2.Gemini 3.5 Flash-LitePaidWhen the first one fails',
       '3.Gemini 3.5 Flash-LiteFreeWhen both paid models fail, automatic',
     ]);
+    expect((save as HTMLButtonElement).disabled).toBe(false);
+    await user.click(save);
+
+    await waitFor(() => expect(store.activated).toEqual(['v3']));
+    expect(store.created).toEqual([
+      {
+        modelName: 'claude-haiku-5.5',
+        systemPrompt: 'Explain, never advise.',
+        temperature: '0.30',
+        maxOutputTokens: 1024,
+        disclaimer: 'Chỉ để tham khảo.',
+      },
+    ]);
+    expect(
+      await screen.findByText('AI chat updated. New questions use it now.'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const chat = screen.getByRole('region', { name: 'AI chat in use' });
+    await waitFor(() =>
+      expect(
+        steps(
+          within(chat).getByRole('region', {
+            name: 'Order the models are tried in',
+          }),
+        )[0],
+      ).toBe('1.Claude Haiku 5.5PaidAnswers every question'),
+    );
   });
 
-  it('keeps a version with a closed model as history, and starts a new one from an offered model', async () => {
+  it('checks the settings before it saves anything', async () => {
     const user = userEvent.setup();
-    await openConsole(
-      adminService({ list: async () => [{ ...CLOSED, active: true }, CLOSED] }),
-    );
+    const store = versionStore();
+    await openConsole(store.service);
 
-    expect(await screen.findByText('Model no longer offered')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^Activate/ })).toBeNull();
-    await user.click(screen.getByRole('button', { name: /New version/ }));
-    expect((screen.getByLabelText('Model') as HTMLSelectElement).value).toBe(
-      'gemini-3.5-flash-lite',
+    await user.click(await screen.findByRole('button', { name: /^Update$/ }));
+    const dialog = screen.getByRole('dialog');
+    const temperature = within(dialog).getByLabelText('Temperature (0-1)');
+    const tokens = within(dialog).getByLabelText(
+      'Max output tokens (256-4096)',
     );
+    const disclaimer = within(dialog).getByLabelText('Disclaimer');
+    await user.clear(temperature);
+    await user.type(temperature, '1.5');
+    await user.clear(tokens);
+    await user.type(tokens, '100');
+    await user.clear(disclaimer);
+    await user.type(disclaimer, '   ');
+    await user.click(within(dialog).getByRole('button', { name: 'Update' }));
+    expect(within(dialog).getAllByText('Out of range.')).toHaveLength(2);
+    expect(within(dialog).getByText('This field is required.')).toBeTruthy();
+    expect(store.created).toEqual([]);
+
+    await user.clear(temperature);
+    await user.type(temperature, '0.5');
+    await user.clear(tokens);
+    await user.type(tokens, '2048');
+    await user.clear(disclaimer);
+    await user.type(disclaimer, '  Không phải lời khuyên.  ');
+    await user.click(within(dialog).getByRole('button', { name: 'Update' }));
+
+    await waitFor(() => expect(store.activated).toHaveLength(1));
+    expect(store.created[0]).toMatchObject({
+      modelName: 'gemini-3.5-flash-lite',
+      temperature: '0.5',
+      maxOutputTokens: 2048,
+      disclaimer: 'Không phải lời khuyên.',
+    });
   });
 
-  it('activates an older version after a confirmation', async () => {
+  it('keeps the dialog open and applies nothing when the update is refused', async () => {
     const user = userEvent.setup();
     const activated: string[] = [];
     await openConsole(
       adminService({
+        create: async () => {
+          throw new Error('refused');
+        },
         activate: async (id) => {
           activated.push(id);
-          return { ...OLD, active: true };
+          return ACTIVE;
         },
       }),
     );
 
-    await user.click(
-      await screen.findByRole('button', { name: 'Activate Claude Haiku 5.5' }),
+    await user.click(await screen.findByRole('button', { name: /^Update$/ }));
+    const dialog = screen.getByRole('dialog');
+    await user.selectOptions(
+      within(dialog).getByLabelText(
+        'Paid model that answers first (OpenRouter)',
+      ),
+      'Claude Haiku 5.5',
     );
-    expect(activated).toEqual([]);
-    await user.click(screen.getByRole('button', { name: 'Activate' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Update' }));
 
-    await waitFor(() => expect(activated).toEqual(['v0']));
+    expect(await within(dialog).findByRole('alert')).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    expect(activated).toEqual([]);
     expect(
-      screen.queryByRole('button', { name: 'Activate Gemini 3.5 Flash-Lite' }),
+      screen.queryByText('AI chat updated. New questions use it now.'),
     ).toBeNull();
+  });
+
+  it('shows the error and reads the AI chat again when the new settings could not be made active', async () => {
+    const user = userEvent.setup();
+    let reads = 0;
+    await openConsole(
+      adminService({
+        list: async () => {
+          reads += 1;
+          return [ACTIVE, OLD];
+        },
+        create: async (draft) => ({
+          ...ACTIVE,
+          ...draft,
+          id: 'v2',
+          active: false,
+        }),
+        activate: async () => {
+          throw new Error('refused');
+        },
+      }),
+    );
+
+    await user.click(await screen.findByRole('button', { name: /^Update$/ }));
+    const before = reads;
+    const dialog = screen.getByRole('dialog');
+    await user.selectOptions(
+      within(dialog).getByLabelText(
+        'Paid model that answers first (OpenRouter)',
+      ),
+      'Claude Haiku 5.5',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Update' }));
+
+    expect(await within(dialog).findByRole('alert')).toBeTruthy();
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
+    const chat = screen.getByRole('region', { name: 'AI chat in use' });
+    expect(
+      steps(
+        within(chat).getByRole('region', {
+          name: 'Order the models are tried in',
+        }),
+      )[0],
+    ).toBe('1.Gemini 3.5 Flash-LitePaidAnswers every question');
+  });
+
+  it('says when the model in use is no longer offered, and starts the update from an offered one', async () => {
+    const user = userEvent.setup();
+    await openConsole(
+      adminService({ list: async () => [{ ...CLOSED, active: true }] }),
+    );
+
+    expect(
+      await screen.findByText(
+        'The model in use is no longer offered: update the AI chat to choose another.',
+      ),
+    ).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /^Update$/ }));
+    const dialog = screen.getByRole('dialog');
+    expect(
+      (
+        within(dialog).getByLabelText(
+          'Paid model that answers first (OpenRouter)',
+        ) as HTMLSelectElement
+      ).value,
+    ).toBe('gemini-3.5-flash-lite');
+    // Moving off the closed model is a change worth saving.
+    expect(
+      (
+        within(dialog).getByRole('button', {
+          name: 'Update',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false);
+  });
+
+  it('says when no AI chat configuration is in use, and sets one from scratch', async () => {
+    const user = userEvent.setup();
+    const store = versionStore([OLD]);
+    await openConsole(store.service);
+
+    expect(
+      await screen.findByText(
+        'No AI chat configuration is in use. Update it to set one.',
+      ),
+    ).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /^Update$/ }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Update' }));
+    expect(within(dialog).getAllByText('This field is required.')).toHaveLength(
+      2,
+    );
+    expect(store.created).toEqual([]);
+  });
+
+  it('cannot update while the AI chat could not be read', async () => {
+    await openConsole(
+      adminService({
+        list: async () => {
+          throw new Error('down');
+        },
+      }),
+    );
+
+    const chat = await screen.findByRole('region', { name: 'AI chat in use' });
+    expect(await within(chat).findByRole('alert')).toBeTruthy();
+    expect(
+      (
+        within(chat).getByRole('button', {
+          name: /^Update$/,
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
   });
 });

@@ -28,8 +28,9 @@ export function AdminAnnouncementEditorPage() {
   return postId ? <EditAnnouncement postId={postId} /> : <Editor />;
 }
 
+/** The page uses the console's whole width, like the other admin pages. */
 function Frame({ children }: { children: ReactNode }) {
-  return <div className="mx-auto w-full max-w-3xl">{children}</div>;
+  return <div className="w-full">{children}</div>;
 }
 
 function EditAnnouncement({ postId }: { postId: string }) {

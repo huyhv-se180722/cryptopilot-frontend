@@ -1707,6 +1707,77 @@ export interface AiConfiguration {
   updatedAt: ISODateTime;
   updatedBy: string | null;
 }
+/** What a key of the AI Service serves (UC-50). */
+export type AiKeyGroup = 'NEWS' | 'CHAT' | 'OPENROUTER' | 'NEWS_BACKUP';
+/**
+ * What the last call through a key, or its check, showed. IN_USE: it
+ * answered a real call in the last 15 minutes. OK: it works but is standing
+ * by. UNKNOWN: the AI Service could not be asked, so only the counts are
+ * known.
+ */
+export type AiKeyState =
+  'UNUSED' | 'IN_USE' | 'OK' | 'RATE_LIMITED' | 'REFUSED' | 'UNKNOWN';
+/** What a key or a model spent over some days; cost in US dollars. */
+export interface AiUsage {
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  cost: Decimal;
+}
+/** One key of the AI Service, named by its last four characters only. */
+export interface AiKeyStatus {
+  id: string;
+  group: AiKeyGroup;
+  last4: string;
+  state: AiKeyState;
+  lastUsedAt: ISODateTime | null;
+  lastErrorAt: ISODateTime | null;
+  /** The HTTP status of the last failure ("429"), or its kind ("TIMEOUT"). */
+  lastError: string | null;
+  today: AiUsage;
+  total: AiUsage;
+}
+export interface AiModelUsage {
+  model: string;
+  today: AiUsage;
+  total: AiUsage;
+}
+/** The paid OpenRouter key; a credit figure OpenRouter did not give is null. */
+export interface AiOpenRouterStatus {
+  key: AiKeyStatus;
+  totalCredits: Decimal | null;
+  totalUsage: Decimal | null;
+  keyLimit: Decimal | null;
+  keyLimitRemaining: Decimal | null;
+  keyLimitReset: string | null;
+  keyUsageDaily: Decimal | null;
+  keyUsageMonthly: Decimal | null;
+  keyExpiresAt: ISODateTime | null;
+  models: readonly AiModelUsage[];
+}
+/** `GET /admin/ai-keys` (SCR-42, UC-50). */
+/**
+ * The news summaries' paid backup on OpenRouter: only an administrator
+ * turns it on, and then it answers only when every free news key fails, at
+ * most `dailyLimit` articles a day.
+ */
+export interface AiNewsBackup {
+  enabled: boolean;
+  dailyLimit: number;
+  usedToday: number;
+  /** Its model on OpenRouter; null when there is no OpenRouter key or the AI Service did not answer. */
+  model: string | null;
+  key: AiKeyStatus | null;
+}
+export interface AiKeyOverview {
+  checkedAt: ISODateTime;
+  serviceReachable: boolean;
+  openRouter: AiOpenRouterStatus | null;
+  /** The Gemini keys, the news keys first. */
+  keys: readonly AiKeyStatus[];
+  /** Null from a backend that has no backup yet. */
+  newsBackup: AiNewsBackup | null;
+}
 export interface AiConfigurationDraft {
   modelName: string;
   systemPrompt: string;

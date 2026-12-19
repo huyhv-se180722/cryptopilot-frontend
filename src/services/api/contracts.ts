@@ -34,6 +34,7 @@ import type {
   AiAskResult,
   AiConfiguration,
   AiConfigurationDraft,
+  AiKeyOverview,
   AiConversation,
   AiConversationTopic,
   AiConversationPage,
@@ -1010,6 +1011,8 @@ export interface AiAdminService {
   create(draft: AiConfigurationDraft): Promise<AiConfiguration>;
   /** Deactivates the previous active version. */
   activate(id: string): Promise<AiConfiguration>;
+  /** The AI Service's keys: state, use today and in total, OpenRouter credit. */
+  keys(signal?: AbortSignal): Promise<AiKeyOverview>;
 }
 /**
  * Packages, orders and the plan held (`/billing/**`, T-066..T-069). A

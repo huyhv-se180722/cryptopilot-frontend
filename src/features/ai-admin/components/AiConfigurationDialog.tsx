@@ -18,7 +18,7 @@ import type {
 } from '../../../types/domain';
 import { classNames } from '../../../utils/class-names';
 import { CHAT_MODELS, isOffered } from '../chat-models';
-import { useCreateAiConfiguration } from '../hooks/use-ai-admin';
+import { useUpdateAiConfiguration } from '../hooks/use-ai-admin';
 import { ChatModelOrder } from './ChatModelOrder';
 
 const TEMPERATURE = /^(0(\.\d{1,2})?|1(\.0{1,2})?)$/;
@@ -65,10 +65,34 @@ function check(form: Form, t: ReturnType<typeof useCopy>['aiAdmin']): Errors {
   return errors;
 }
 
+function toDraft(form: Form): AiConfigurationDraft {
+  return {
+    modelName: form.modelName,
+    systemPrompt: form.systemPrompt.trim(),
+    temperature: form.temperature.trim(),
+    maxOutputTokens: Number(form.maxOutputTokens),
+    disclaimer: form.disclaimer.trim(),
+  };
+}
+
+/** Whether the form still says what the active configuration says. */
+function unchanged(form: Form, base: AiConfiguration | null): boolean {
+  if (!base) return false;
+  const draft = toDraft(form);
+  return (
+    draft.modelName === base.modelName &&
+    draft.systemPrompt === base.systemPrompt &&
+    Number(draft.temperature) === Number(base.temperature) &&
+    draft.maxOutputTokens === base.maxOutputTokens &&
+    draft.disclaimer === base.disclaimer
+  );
+}
+
 /**
- * A new version of the AI configuration (SCR-42, UC-50), started from the
- * active one so a change is one edit. It is saved inactive. The page
- * mounts it for each opening, so every form starts afresh.
+ * Updates the AI chat (SCR-42, UC-50): which paid model answers first and,
+ * when wanted, the prompt and the settings. Starts from the active
+ * configuration and applies at once. The page mounts it for each opening,
+ * so every form starts afresh.
  */
 export function AiConfigurationDialog({
   open,
@@ -83,7 +107,7 @@ export function AiConfigurationDialog({
 }) {
   const copy = useCopy();
   const t = copy.aiAdmin;
-  const create = useCreateAiConfiguration();
+  const update = useUpdateAiConfiguration();
   const [form, setForm] = useState<Form>(() => fromVersion(base));
   const [errors, setErrors] = useState<Errors>({});
   const [failure, setFailure] = useState<string | null>(null);
@@ -98,14 +122,7 @@ export function AiConfigurationDialog({
     const found = check(form, t);
     setErrors(found);
     if (Object.values(found).some(Boolean)) return;
-    const draft: AiConfigurationDraft = {
-      modelName: form.modelName,
-      systemPrompt: form.systemPrompt.trim(),
-      temperature: form.temperature.trim(),
-      maxOutputTokens: Number(form.maxOutputTokens),
-      disclaimer: form.disclaimer.trim(),
-    };
-    const result = await create.run(draft);
+    const result = await update.run(toDraft(form));
     if (result.status === 'success') onSaved();
     else if (result.status === 'error')
       setFailure(errorText(copy, result.error));
@@ -123,7 +140,10 @@ export function AiConfigurationDialog({
           <Button variant="secondary" onClick={onClose}>
             {t.cancel}
           </Button>
-          <Button disabled={create.pending} onClick={() => void save()}>
+          <Button
+            disabled={update.pending || unchanged(form, base)}
+            onClick={() => void save()}
+          >
             {t.save}
           </Button>
         </>
