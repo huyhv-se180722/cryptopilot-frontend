@@ -4080,7 +4080,7 @@ export const vi: PartialCopy = {
     newsBackupOn: 'Đã bật dự phòng cho tin tức.',
     newsBackupOff: 'Đã tắt dự phòng cho tin tức.',
     keysFootnote:
-      'Số dư OpenRouter lấy trực tiếp từ OpenRouter. Lượt và token do hệ thống tự đếm từ ngày bật tính năng này. Google không cho xem số token còn lại của key Gemini; giới hạn miễn phí mở lại mỗi ngày.',
+      'Số dư OpenRouter lấy trực tiếp từ OpenRouter. Lượt và token do hệ thống tự đếm từ ngày bật tính năng này. Key được kiểm tra mỗi phút khi trang đang mở, không tốn token: key sai hoặc bị khóa báo ngay; hết lượt miễn phí hay hết tiền chỉ biết khi có lần gọi thật. Google không cho xem số token còn lại của key Gemini; giới hạn miễn phí mở lại mỗi ngày.',
   },
   billing: {
     title: 'Gói dịch vụ',

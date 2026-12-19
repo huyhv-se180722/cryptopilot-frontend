@@ -4090,7 +4090,7 @@ export const en = {
     newsBackupOn: 'News backup turned on.',
     newsBackupOff: 'News backup turned off.',
     keysFootnote:
-      'The OpenRouter credit comes from OpenRouter. Calls and tokens are counted by the system from the day this was turned on. Google does not report how many tokens a Gemini key has left; its free limits reset every day.',
+      'The OpenRouter credit comes from OpenRouter. Calls and tokens are counted by the system from the day this was turned on. Keys are checked every minute while this page is open, without spending tokens: a wrong or blocked key shows at once, a used-up free quota or credit only when a real call meets it. Google does not report how many tokens a Gemini key has left; its free limits reset every day.',
   },
   billing: {
     title: 'Plans',
