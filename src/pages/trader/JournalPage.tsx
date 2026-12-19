@@ -201,6 +201,21 @@ export function JournalPage() {
           </>
         }
       />
+      {view.leak && (
+        <p
+          role="status"
+          className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-primary-line bg-primary-soft px-4 py-2 text-sm text-fg"
+        >
+          {formatCopy(j.leakFilter, { leak: p.leakNames[view.leak] })}
+          <button
+            type="button"
+            onClick={() => update({ leak: '', page: '' })}
+            className="text-xs font-semibold text-primary"
+          >
+            {j.lessonFilterClear}
+          </button>
+        </p>
+      )}
       {view.lesson && (
         <p
           role="status"

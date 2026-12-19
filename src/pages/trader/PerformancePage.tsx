@@ -22,7 +22,10 @@ import {
   InsightLessonsCard,
   InsightVerdictCard,
 } from '../../features/journal/components/PerformanceInsights';
-import { lessonTradesPath } from '../../features/journal/model/journal-view';
+import {
+  leakTradesPath,
+  lessonTradesPath,
+} from '../../features/journal/model/journal-view';
 import { PerformanceAiReviewCard } from '../../features/journal/components/PerformanceAiReview';
 import { PerformanceLock } from '../../features/journal/components/PerformanceLock';
 import { filterErrors } from '../../features/journal/components/performance-errors';
@@ -44,11 +47,13 @@ import { errorText, messageText } from '../../i18n/messages';
 import { businessDay } from '../../utils/business-day';
 
 /**
- * Performance dashboard (SCR-23, UC-25, BR-41, BR-42, BR-62): first what
- * the figures mean (D-169): the edge, what to fix first, where the money
- * went and as planned vs off plan; then the key figures, the curve, every
- * metric behind a toggle, and the breakdowns. FREE sees the verdict and one
- * lesson, and never calls the four reads its plan does not open.
+ * Performance dashboard (SCR-23, UC-25, BR-41, BR-42, BR-62), in the order
+ * a trader asks: what came out (the key figures, then the curve), why (the
+ * AI review), what to fix (D-169: the edge, what to fix first, where the
+ * money went, as planned vs off plan, after a loss, where the edge is), and
+ * last what to look up (the breakdowns, every metric behind a toggle). FREE
+ * sees the verdict and one lesson, and never calls the four reads its plan
+ * does not open.
  */
 export function PerformancePage() {
   const copy = useCopy();
@@ -134,6 +139,19 @@ export function PerformancePage() {
         <EmptyState title={messageText(copy, 'MSG41')} />
       ) : (
         <div className="flex flex-col gap-4">
+          {/* What came out, and how it went over time. */}
+          <PerformanceCards summary={summary.data} />
+          {advancedOn ? (
+            <EquityCurveCard
+              filter={filter}
+              from={filter.from ?? summary.data.from}
+            />
+          ) : (
+            <PerformanceLock title={p.curveTitle} />
+          )}
+          {/* Why: the AI's reading of everything below. */}
+          <PerformanceAiReviewCard filter={filter} />
+          {/* What to fix. */}
           <section aria-label={p.insightsLabel} className="flex flex-col gap-4">
             {insights.isPending ? (
               <Skeleton className="h-40 w-full" />
@@ -144,49 +162,73 @@ export function PerformancePage() {
               />
             ) : (
               <>
-                <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
-                  <InsightVerdictCard
-                    verdict={insights.data.verdict}
-                    previous={insights.data.previous}
-                  />
-                  <InsightLessonsCard
-                    lessons={insights.data.lessons}
-                    hidden={insights.data.lessonsHidden}
-                    minTrades={insights.data.lessonMinTrades}
-                    tradesOf={(code) => lessonTradesPath(filter, code)}
-                  />
+                {/*
+                 * Two columns that stack on their own, so a taller card never
+                 * leaves a hole beside a shorter one; a card is never
+                 * stretched past its content. One column below xl, in reading
+                 * order: the most to act on first.
+                 */}
+                <div className="flex flex-col gap-4 xl:grid xl:grid-cols-2 xl:items-start">
+                  <div className="contents xl:flex xl:flex-col xl:gap-4">
+                    <div className="order-1 xl:order-none">
+                      <InsightVerdictCard
+                        verdict={insights.data.verdict}
+                        previous={insights.data.previous}
+                      />
+                    </div>
+                    {insights.data.leaks && (
+                      <div className="order-3 xl:order-none">
+                        <InsightLeaksCard
+                          leaks={insights.data.leaks}
+                          tradesOf={(leak) => leakTradesPath(filter, leak)}
+                        />
+                      </div>
+                    )}
+                    {insights.data.afterLoss && (
+                      <div className="order-5 xl:order-none">
+                        <InsightAfterLossCard
+                          afterLoss={insights.data.afterLoss}
+                        />
+                      </div>
+                    )}
+                  </div>
+                  <div className="contents xl:flex xl:flex-col xl:gap-4">
+                    <div className="order-2 xl:order-none">
+                      <InsightLessonsCard
+                        lessons={insights.data.lessons}
+                        hidden={insights.data.lessonsHidden}
+                        minTrades={insights.data.lessonMinTrades}
+                        tradesOf={(code) => lessonTradesPath(filter, code)}
+                      />
+                    </div>
+                    {insights.data.discipline && (
+                      <div className="order-4 xl:order-none">
+                        <InsightDisciplineCard
+                          discipline={insights.data.discipline}
+                        />
+                      </div>
+                    )}
+                    {insights.data.edges && (
+                      <div className="order-6 xl:order-none">
+                        <InsightEdgesCard
+                          edges={insights.data.edges}
+                          minTrades={insights.data.lessonMinTrades}
+                        />
+                      </div>
+                    )}
+                  </div>
                 </div>
-                {insights.data.leaks && insights.data.discipline ? (
-                  <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
-                    <InsightLeaksCard leaks={insights.data.leaks} />
-                    <InsightDisciplineCard
-                      discipline={insights.data.discipline}
-                    />
-                  </div>
-                ) : null}
-                {insights.data.afterLoss && insights.data.edges ? (
-                  <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
-                    <InsightAfterLossCard afterLoss={insights.data.afterLoss} />
-                    <InsightEdgesCard
-                      edges={insights.data.edges}
-                      minTrades={insights.data.lessonMinTrades}
-                    />
-                  </div>
-                ) : (
+                {!insights.data.afterLoss || !insights.data.edges ? (
                   <PerformanceLock title={p.insightsLockTitle} />
-                )}
+                ) : null}
               </>
             )}
-            <PerformanceAiReviewCard filter={filter} />
           </section>
-          <PerformanceCards summary={summary.data} />
+          {/* To look things up. */}
           {advancedOn ? (
-            <EquityCurveCard
-              filter={filter}
-              from={filter.from ?? summary.data.from}
-            />
+            <PerformanceBreakdowns filter={filter} />
           ) : (
-            <PerformanceLock title={p.curveTitle} />
+            <PerformanceLock title={p.breakdownTitle} />
           )}
           {summary.data.advanced ? (
             <details className="group">
@@ -197,11 +239,6 @@ export function PerformancePage() {
             </details>
           ) : (
             <PerformanceLock title={p.advancedTitle} />
-          )}
-          {advancedOn ? (
-            <PerformanceBreakdowns filter={filter} />
-          ) : (
-            <PerformanceLock title={p.breakdownTitle} />
           )}
         </div>
       )}

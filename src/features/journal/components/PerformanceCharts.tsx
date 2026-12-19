@@ -1,5 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ErrorState } from '../../../components/feedback/States';
+import { NumericText } from '../../../components/ui/NumericText';
+import { Pagination } from '../../../components/ui/Pagination';
 import { SegmentedControl } from '../../../components/ui/SegmentedControl';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { Table, type Column } from '../../../components/ui/Table';
@@ -16,34 +18,49 @@ import {
   MetricChart,
   type MetricLine,
 } from '../../chart/components/MetricChart';
-import { planAmount } from '../../trading-plan/components/plan-format';
+import {
+  planAmount,
+  planRatio,
+} from '../../trading-plan/components/plan-format';
 import {
   useEquityCurve,
   usePerformanceBreakdown,
 } from '../hooks/use-performance';
 import { pairLabel } from '../../../utils/pair-label';
-import { equityCurve } from '../model/equity-curve';
+import { withSign } from '../../../utils/decimal-sign';
+import { curveSummary, equityCurve } from '../model/equity-curve';
 import { PerformanceLock } from './PerformanceLock';
 import { AmountValue, PercentValue, RatioValue } from './PerformanceValues';
 import { lockedTier } from './performance-errors';
 
-const CUMULATIVE = '--cp-primary';
-const DRAWDOWN = '--cp-negative';
+/** A day `yyyy-MM-dd` as `dd/MM`. */
+const shortDay = (day: string) => day.slice(8, 10) + '/' + day.slice(5, 7);
 
-function Legend({ color, label }: { color: string; label: string }) {
+function Figure({
+  label,
+  value,
+  note,
+}: {
+  label: string;
+  value: ReactNode;
+  note?: string;
+}) {
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs text-muted">
-      <span
-        aria-hidden="true"
-        className="h-0.5 w-3 rounded-full"
-        style={{ background: `var(${color})` }}
-      />
-      {label}
-    </span>
+    <div className="min-w-0">
+      <p className="text-xs text-muted">{label}</p>
+      <p className="text-xl font-semibold">{value}</p>
+      {note && <p className="text-xs text-muted-dim">{note}</p>}
+    </div>
   );
 }
 
-/** The cumulative net P/L and how far it stands under its peak each day. */
+/**
+ * The cumulative net P/L, filled green above 0 and red below, with its
+ * highest point and the low of its deepest fall marked; under it, how far
+ * it stands below its peak each day (an underwater chart). The figures on
+ * top say the same in three numbers. Everything is within the period of
+ * the filter.
+ */
 export function EquityCurveCard({
   filter,
   from,
@@ -59,63 +76,155 @@ export function EquityCurveCard({
     () => equityCurve(curve.data ?? [], from),
     [curve.data, from],
   );
+  const summary = useMemo(() => curveSummary(points), [points]);
   const lines = useMemo<readonly MetricLine[]>(() => {
-    const line = (
-      id: string,
-      colorToken: string,
-      value: (point: (typeof points)[number]) => Decimal,
-    ): MetricLine => ({
-      id,
-      colorToken,
-      scale: 'right',
-      format: 'usdt',
-      points: points.map((point) => ({
+    const series = (value: (point: (typeof points)[number]) => Decimal) =>
+      points.map((point) => ({
         time: point.day + 'T00:00:00Z',
         value: value(point),
-      })),
-    });
+      }));
+    const markers: NonNullable<MetricLine['markers']>[number][] = [];
+    if (summary?.peak)
+      markers.push({
+        time: summary.peak.day + 'T00:00:00Z',
+        position: 'above',
+        colorToken: '--cp-positive',
+        text: formatCopy(p.curvePeakMark, {
+          value: withSign(planAmount(summary.peak.value)),
+        }),
+      });
+    if (summary?.deepest)
+      markers.push({
+        time: summary.deepest.day + 'T00:00:00Z',
+        position: 'below',
+        colorToken: '--cp-negative',
+        text: formatCopy(p.curveTroughMark, {
+          value: withSign(planAmount(summary.deepest.cumulative)),
+        }),
+      });
     return [
-      line('cumulative', CUMULATIVE, (point) => point.cumulative),
-      line('drawdown', DRAWDOWN, (point) => point.drawdown),
+      {
+        id: 'cumulative',
+        colorToken: '--cp-positive',
+        scale: 'right',
+        format: 'usdt',
+        kind: 'baseline',
+        points: series((point) => point.cumulative),
+        markers,
+      },
+      {
+        id: 'drawdown',
+        colorToken: '--cp-warning',
+        scale: 'right',
+        format: 'usdt',
+        kind: 'underwater',
+        pane: 1,
+        // Its own numbers, in its colour and on a shaded pane: not the upper
+        // scale going on below zero a second time.
+        scaleColorToken: '--cp-warning',
+        title: p.curveUnderwater,
+        points: series((point) => point.drawdown),
+        ...(summary?.deepest
+          ? {
+              markers: [
+                {
+                  time: summary.deepest.day + 'T00:00:00Z',
+                  position: 'value' as const,
+                  colorToken: '--cp-warning',
+                  text: withSign(planAmount(summary.deepest.drawdown)),
+                },
+              ],
+            }
+          : {}),
+      },
     ];
-  }, [points]);
+  }, [points, summary, p]);
 
   const tier = curve.isError ? lockedTier(curve.error) : undefined;
   if (tier) return <PerformanceLock title={p.curveTitle} tier={tier} />;
-  const last = points.at(-1);
   return (
     <section
       aria-labelledby="performance-curve-title"
       className="min-w-0 rounded-xl border border-line bg-surface p-4"
     >
-      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
-        <h2
-          id="performance-curve-title"
-          className="mr-auto text-sm font-semibold text-fg"
-        >
-          {p.curveTitle}
-        </h2>
-        <Legend color={CUMULATIVE} label={p.curveCumulative} />
-        <Legend color={DRAWDOWN} label={p.curveDrawdown} />
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-x-8 gap-y-3">
+        <div className="min-w-0">
+          <h2
+            id="performance-curve-title"
+            className="text-sm font-semibold text-fg"
+          >
+            {p.curveTitle}
+          </h2>
+          <p className="mt-0.5 text-xs text-muted-x">{p.curveHint}</p>
+        </div>
+        {summary && (
+          <div className="flex flex-wrap gap-x-8 gap-y-2">
+            <Figure
+              label={p.curveLast}
+              value={<AmountValue value={summary.last} />}
+            />
+            <Figure
+              label={p.curvePeak}
+              value={
+                summary.peak ? (
+                  <NumericText signed value={planAmount(summary.peak.value)} />
+                ) : (
+                  '—'
+                )
+              }
+              {...(summary.peak
+                ? {
+                    note: formatCopy(p.curveOn, {
+                      day: shortDay(summary.peak.day),
+                    }),
+                  }
+                : {})}
+            />
+            <Figure
+              label={p.curveDeepest}
+              value={
+                summary.deepest ? (
+                  <NumericText
+                    signed
+                    value={planAmount(summary.deepest.drawdown)}
+                  />
+                ) : (
+                  '—'
+                )
+              }
+              {...(summary.deepest
+                ? {
+                    note: formatCopy(p.curveFrom, {
+                      day: shortDay(summary.deepest.day),
+                      peak: shortDay(summary.deepest.fromDay),
+                    }),
+                  }
+                : {})}
+            />
+          </div>
+        )}
       </div>
       {curve.isPending ? (
-        <Skeleton className="h-[300px] w-full" />
+        <Skeleton className="h-[380px] w-full" />
       ) : curve.isError ? (
         <ErrorState
           message={errorText(copy, curve.error)}
           onRetry={() => void curve.refetch()}
         />
-      ) : last ? (
-        <MetricChart
-          label={formatCopy(p.curveLabel, {
-            value: planAmount(last.cumulative),
-          })}
-          lines={lines}
-          daily
-          note={p.curveDays}
-          lastValues={false}
-          className="h-[300px] w-full"
-        />
+      ) : summary ? (
+        <>
+          <MetricChart
+            label={formatCopy(p.curveLabel, {
+              value: planAmount(summary.last),
+            })}
+            lines={lines}
+            daily
+            note={p.curveDays}
+            lastValues={false}
+            lowerPaneHeight={90}
+            className="h-[380px] w-full"
+          />
+        </>
       ) : (
         <p className="py-8 text-center text-xs text-muted-dim">
           {messageText(copy, 'MSG41')}
@@ -150,6 +259,7 @@ function BreakdownTable({
   const copy = useCopy();
   const p = copy.performance;
   const rows = usePerformanceBreakdown(kind, filter, true);
+  const [page, setPage] = useState(1);
   const title = p[`by${kind}`];
   const columns = useMemo<readonly Column<PerformanceBreakdownRow>[]>(
     () => [
@@ -196,7 +306,12 @@ function BreakdownTable({
         id: 'averageR',
         header: p.columnAverageR,
         numeric: true,
-        render: (row) => <RatioValue value={row.averageRealizedR} />,
+        render: (row) =>
+          row.averageRealizedR === null ? (
+            <RatioValue value={null} />
+          ) : (
+            <NumericText signed value={planRatio(row.averageRealizedR)} />
+          ),
       },
     ],
     [copy, kind, p],
@@ -215,17 +330,32 @@ function BreakdownTable({
         />
       </div>
     );
+  const last = Math.max(1, Math.ceil(rows.data.length / BREAKDOWN_PAGE));
+  const start = (Math.min(page, last) - 1) * BREAKDOWN_PAGE;
   return (
-    <Table
-      caption={title}
-      columns={columns}
-      rows={rows.data}
-      rowKey={(row) => row.key ?? 'unassigned'}
-      emptyMessage={messageText(copy, 'MSG41')}
-      cards
-    />
+    <>
+      <Table
+        caption={title}
+        columns={columns}
+        rows={rows.data.slice(start, start + BREAKDOWN_PAGE)}
+        rowKey={(row) => row.key ?? 'unassigned'}
+        emptyMessage={messageText(copy, 'MSG41')}
+        cards
+      />
+      <div className="px-4 pb-3">
+        <Pagination
+          page={page}
+          total={rows.data.length}
+          pageSize={BREAKDOWN_PAGE}
+          onChange={setPage}
+        />
+      </div>
+    </>
   );
 }
+
+/** Rows of a breakdown page: many coins or strategies would run on. */
+const BREAKDOWN_PAGE = 10;
 
 const KINDS: readonly PerformanceBreakdownKind[] = [
   'coin',

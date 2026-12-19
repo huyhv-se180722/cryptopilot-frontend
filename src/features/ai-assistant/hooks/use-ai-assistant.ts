@@ -54,11 +54,12 @@ export function useAiMessages(conversationId: string | null) {
   });
 }
 
-/** Today's question quota (BR-50). */
-export function useAiQuota() {
+/** Today's question quota (BR-50); `enabled` false reads nothing. */
+export function useAiQuota(enabled = true) {
   const { ai } = useServices();
   return useQuery({
     queryKey: QUOTA_KEY,
+    enabled,
     queryFn: ({ signal }) => ai.quota(signal),
   });
 }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge } from '../../../components/ui/Badge';
 import { NumericText } from '../../../components/ui/NumericText';
+import { Pagination } from '../../../components/ui/Pagination';
 import { useCopy } from '../../../hooks/use-copy';
 import { formatCopy } from '../../../i18n/copy';
 import type {
@@ -13,12 +14,14 @@ import type {
   InsightDiscipline,
   InsightPrevious,
   InsightVerdict,
+  PerformanceLeak,
   PerformanceLessonCode,
 } from '../../../types/domain';
 import { classNames } from '../../../utils/class-names';
 import { fractionToPercent } from '../../../utils/decimal-format';
-import { add, compare, divide, subtract } from '../../../utils/decimal-math';
+import { add, compare, subtract } from '../../../utils/decimal-math';
 import { addDays } from '../../../utils/business-day';
+import { shares } from '../model/leak-shares';
 import { signOf, withSign } from '../../../utils/decimal-sign';
 import {
   planAmount,
@@ -87,7 +90,15 @@ export function InsightVerdictCard({
             winRate: percent(verdict.winRate),
             winR: r(verdict.averageWinR),
             lossR: r(verdict.averageLossR),
-            expectancy: r(expectancy),
+          })}
+        </p>
+      )}
+      {/* The expectancy is of the trades with R only: say so when not all have it. */}
+      {expectancy !== null && verdict.tradesWithR < verdict.trades && (
+        <p className="mt-1 text-xs text-muted">
+          {formatCopy(p.verdictBasis, {
+            withR: verdict.tradesWithR,
+            trades: verdict.trades,
           })}
         </p>
       )}
@@ -160,6 +171,16 @@ function lessonText(
   });
 }
 
+/** Rows a page of a growing list holds, so a card keeps its height. */
+const PAGE_SIZE = 5;
+
+/** The page of `items` to show; out-of-range pages fall back to the last. */
+function pageOf<T>(items: readonly T[], page: number): readonly T[] {
+  const last = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  const start = (Math.min(page, last) - 1) * PAGE_SIZE;
+  return items.slice(start, start + PAGE_SIZE);
+}
+
 /**
  * "What to fix first" (D-169 (3)): the server's lessons, costliest first,
  * each with its cost and a rule to try. FREE sees the first and how many
@@ -178,6 +199,11 @@ export function InsightLessonsCard({
   tradesOf?: (code: PerformanceLessonCode) => string;
 }) {
   const p = useCopy().performance;
+  const [page, setPage] = useState(1);
+  const shown = pageOf(lessons, page);
+  const first =
+    (Math.min(page, Math.ceil(lessons.length / PAGE_SIZE) || 1) - 1) *
+    PAGE_SIZE;
   return (
     <section aria-labelledby="insight-lessons-title" className={card}>
       <div className="border-b border-line px-4 py-3">
@@ -192,42 +218,51 @@ export function InsightLessonsCard({
         </p>
       ) : (
         <ol className="m-0 list-none p-0">
-          {lessons.map((lesson, index) => (
+          {shown.map((lesson, index) => (
             <li
               key={lesson.code}
-              className="flex gap-3 border-b border-line px-4 py-3 last:border-b-0"
+              className="flex gap-3 border-b border-line px-4 py-2.5 last:border-b-0"
             >
               <span
                 aria-hidden="true"
                 className="flex size-6 shrink-0 items-center justify-center rounded-full bg-raised text-xs font-semibold text-fg-2"
               >
-                {index + 1}
+                {first + index + 1}
               </span>
               <div className="min-w-0">
                 <p className="text-sm text-fg">{lessonText(p, lesson)}</p>
-                <p className="mt-0.5 text-xs font-semibold text-negative">
-                  {lesson.impactR === null
-                    ? formatCopy(p.lessonCost, {
-                        amount: planAmount(lesson.impactAmount),
-                      })
-                    : formatCopy(p.lessonCostR, {
-                        amount: planAmount(lesson.impactAmount),
-                        r: planRatio(lesson.impactR),
-                      })}
+                <p className="mt-0.5 flex flex-wrap items-baseline gap-x-3 text-xs">
+                  <span className="font-semibold text-negative">
+                    {lesson.impactR === null
+                      ? formatCopy(p.lessonCost, {
+                          amount: planAmount(lesson.impactAmount),
+                        })
+                      : formatCopy(p.lessonCostR, {
+                          amount: planAmount(lesson.impactAmount),
+                          r: planRatio(lesson.impactR),
+                        })}
+                  </span>
+                  {tradesOf && (
+                    <Link to={tradesOf(lesson.code)} className="font-medium">
+                      {p.lessonTrades}
+                    </Link>
+                  )}
                 </p>
                 <p className={hint}>{p[`rule${lesson.code}`]}</p>
-                {tradesOf && (
-                  <Link
-                    to={tradesOf(lesson.code)}
-                    className="mt-1 inline-block text-xs font-medium"
-                  >
-                    {p.lessonTrades}
-                  </Link>
-                )}
               </div>
             </li>
           ))}
         </ol>
+      )}
+      {lessons.length > PAGE_SIZE && (
+        <div className="border-t border-line px-4 pb-2">
+          <Pagination
+            page={page}
+            total={lessons.length}
+            pageSize={PAGE_SIZE}
+            onChange={setPage}
+          />
+        </div>
       )}
       {hidden > 0 && (
         <p className="border-t border-line px-4 py-2 text-xs">
@@ -240,136 +275,255 @@ export function InsightLessonsCard({
   );
 }
 
-interface Step {
-  id: string;
-  label: string;
-  note?: string;
-  /** Signed: what the step adds to the running total. */
-  amount: string;
-  total?: boolean;
-}
+/**
+ * One colour per leak, the same on the share bar and on its square, readable
+ * in both themes: each fill carries its own ink.
+ */
+const LEAK_COLOURS = {
+  beyond: { fill: '#b3203a', ink: '#ffffff' },
+  fees: { fill: '#e2667a', ink: '#1e2329' },
+  late: { fill: '#e0a100', ink: '#1e2329' },
+  funding: { fill: '#f2aab5', ink: '#1e2329' },
+  received: { fill: '#02855a', ink: '#ffffff' },
+} as const;
 
-/** A bar as wide as the step against the largest one; for layout only. */
-function width(amount: string, largest: string): string {
-  if (compare(largest, '0') === 0) return '0%';
-  const share = divide(amount.replace('-', ''), largest, 4, 'half-up');
-  return Math.max(Number(share) * 100, 1) + '%';
+interface Leak {
+  id: keyof typeof LEAK_COLOURS;
+  label: string;
+  estimate?: boolean;
+  meaning: string;
+  /** Lost, 0 or more; for funding received, what came in. */
+  amount: string;
+  stats?: string;
+  link?: { to: string; label: string } | undefined;
 }
 
 /**
- * "Where did the money go?" (D-169 (2)): from the result the plans allowed,
- * each measured leak, down to the net P/L. The start is the server's figures
- * added back: net + leaks + fees − funding.
+ * "Where did the money go?" (D-169 (2)): what was lost, as shares of one bar
+ * and one row each, the largest first. Fees, funding paid and losses beyond
+ * the stop are money lost; a late entry is an estimate against the plan's
+ * price. Funding received is not a loss, and the profit given back before a
+ * manual close is a missed profit: both stay out of the total.
  */
-export function InsightLeaksCard({ leaks }: { leaks: InsightLeaks }) {
+export function InsightLeaksCard({
+  leaks,
+  tradesOf,
+}: {
+  leaks: InsightLeaks;
+  /** The journal address listing exactly the trades of a leak. */
+  tradesOf?: (leak: PerformanceLeak) => string;
+}) {
   const p = useCopy().performance;
-  const start = [
-    leaks.lateEntry.amount,
-    leaks.lossBeyondStop.amount,
-    leaks.givebackBeforeManualClose.amount,
-    leaks.fees,
-  ].reduce(
-    (sum, value) => add(sum, value),
-    subtract(leaks.netPnl, leaks.funding),
-  );
-  const detail = (trades: number, value: string) =>
-    formatCopy(p.leaksTrades, { count: trades, r: planRatio(value) });
-  const steps: Step[] = [
-    { id: 'start', label: p.leaksStart, amount: start, total: true },
-    {
-      id: 'late',
-      label: p.leaksLateEntry,
-      note:
-        p.leaksLateEntryHint +
-        ' · ' +
-        detail(leaks.lateEntry.trades, leaks.lateEntry.r),
-      amount: subtract('0', leaks.lateEntry.amount),
-    },
+  const see = (leak: PerformanceLeak, trades: number) =>
+    tradesOf && trades > 0
+      ? {
+          to: tradesOf(leak),
+          label: formatCopy(p.leaksSeeTrades, { count: trades }),
+        }
+      : undefined;
+  const withR = (trades: number, value: string) =>
+    formatCopy(p.leaksTradesR, { count: trades, r: planRatio(value) });
+  const fundingPaid = signOf(leaks.funding) === 'negative';
+  const candidates: Leak[] = [
     {
       id: 'beyond',
       label: p.leaksBeyondStop,
-      note:
-        p.leaksBeyondStopHint +
-        ' · ' +
-        detail(leaks.lossBeyondStop.trades, leaks.lossBeyondStop.r),
-      amount: subtract('0', leaks.lossBeyondStop.amount),
+      meaning: p.leaksBeyondStopHint,
+      amount: leaks.lossBeyondStop.amount,
+      stats: withR(leaks.lossBeyondStop.trades, leaks.lossBeyondStop.r),
+      link: see('LOSS_BEYOND_STOP', leaks.lossBeyondStop.trades),
     },
     {
-      id: 'giveback',
-      label: p.leaksGiveback,
-      note:
-        p.leaksGivebackHint +
-        ' · ' +
-        detail(
-          leaks.givebackBeforeManualClose.trades,
-          leaks.givebackBeforeManualClose.r,
-        ),
-      amount: subtract('0', leaks.givebackBeforeManualClose.amount),
+      id: 'fees',
+      label: p.leaksFees,
+      meaning: p.leaksFeesHint,
+      amount: leaks.fees,
     },
-    { id: 'fees', label: p.leaksFees, amount: subtract('0', leaks.fees) },
+    {
+      id: 'late',
+      label: p.leaksLateEntry,
+      estimate: true,
+      meaning: p.leaksLateEntryHint,
+      amount: leaks.lateEntry.amount,
+      stats: withR(leaks.lateEntry.trades, leaks.lateEntry.r),
+      link: see('LATE_ENTRY', leaks.lateEntry.trades),
+    },
     {
       id: 'funding',
       label: p.leaksFunding,
-      note: p.leaksFundingHint,
-      amount: leaks.funding,
+      meaning: p.leaksFundingHint,
+      amount: fundingPaid ? subtract('0', leaks.funding) : '0',
     },
-    { id: 'end', label: p.leaksEnd, amount: leaks.netPnl, total: true },
   ];
-  const largest = steps
-    .map((step) => step.amount.replace('-', ''))
-    .reduce((max, value) => (compare(value, max) > 0 ? value : max), '0');
+  const lost = candidates
+    .filter((leak) => signOf(leak.amount) === 'positive')
+    .sort((a, b) => compare(b.amount, a.amount));
+  const total = lost.reduce((sum, leak) => add(sum, leak.amount), '0');
+  const pcts = shares(lost.map((leak) => leak.amount));
+  const received = signOf(leaks.funding) === 'positive';
+  const giveback = leaks.givebackBeforeManualClose;
+  const top = lost[0];
   return (
     <section aria-labelledby="insight-leaks-title" className={card}>
-      <div className="border-b border-line px-4 py-3">
-        <h2 id="insight-leaks-title" className={title}>
-          {p.leaksTitle}
-        </h2>
-        <p className={hint}>{p.leaksHint}</p>
+      <div className="flex items-start justify-between gap-4 border-b border-line px-4 py-3">
+        <div className="min-w-0">
+          <h2 id="insight-leaks-title" className={title}>
+            {p.leaksTitle}
+          </h2>
+          <p className={hint}>{p.leaksHint}</p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="text-xs text-muted">{p.leaksNet}</p>
+          <p className="text-sm font-semibold">
+            <AmountValue value={leaks.netPnl} />
+          </p>
+        </div>
       </div>
-      <ul
-        aria-label={formatCopy(p.leaksChart, {
-          start: planAmount(start),
-          end: planAmount(leaks.netPnl),
-        })}
-        className="m-0 list-none p-0"
-      >
-        {steps.map((step) => {
-          const sign = signOf(step.amount);
-          const bar = step.total
-            ? 'bg-fg-2'
-            : sign === 'negative'
-              ? 'bg-negative'
-              : 'bg-positive';
-          return (
-            <li
-              key={step.id}
-              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-b border-line px-4 py-2 last:border-b-0"
+      <div className="px-4 py-4">
+        {top ? (
+          <>
+            <p className="text-base font-semibold text-fg">
+              {formatCopy(p.leaksTotal, {
+                amount: planAmount(total),
+                count: lost.length,
+              })}
+            </p>
+            <p className="mt-0.5 text-sm text-fg-2">
+              {formatCopy(p.leaksTop, {
+                name: top.label,
+                pct: pcts[0] + '%',
+              })}
+            </p>
+            <ul
+              aria-label={p.leaksShares}
+              className="m-0 mt-3 flex h-8 list-none gap-0.5 overflow-hidden rounded-lg p-0"
             >
-              <div className="min-w-0">
-                <p
-                  className={
-                    'text-sm ' +
-                    (step.total ? 'font-semibold text-fg' : 'text-fg-2')
-                  }
-                >
-                  {step.label}
-                </p>
-                {step.note && <p className={hint}>{step.note}</p>}
-                <span className="mt-1 block h-1.5 rounded-full bg-raised">
-                  <span
-                    className={'block h-1.5 rounded-full ' + bar}
-                    style={{ width: width(step.amount, largest) }}
-                  />
-                </span>
-              </div>
-              <span className="text-sm font-semibold">
-                <AmountValue value={step.amount} plain={step.total === true} />
-              </span>
-            </li>
-          );
-        })}
-      </ul>
+              {lost.map((leak, index) => {
+                const pct = pcts[index] ?? '0';
+                return (
+                  <li
+                    key={leak.id}
+                    aria-label={leak.label + ' ' + pct + '%'}
+                    title={leak.label + ' ' + pct + '%'}
+                    className="flex min-w-1 items-center justify-center overflow-hidden text-xs font-bold"
+                    style={{
+                      flex: `${Number(pct) || 1} 1 0`,
+                      background: LEAK_COLOURS[leak.id].fill,
+                      color: LEAK_COLOURS[leak.id].ink,
+                    }}
+                  >
+                    {Number(pct) >= 6 ? pct + '%' : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        ) : (
+          <p className="text-sm text-muted">{p.leaksNone}</p>
+        )}
+      </div>
+      {(lost.length > 0 || received) && (
+        <ul aria-label={p.leaksTitle} className="m-0 list-none p-0">
+          {lost.map((leak, index) => (
+            <LeakRow
+              key={leak.id}
+              leak={leak}
+              badge={(pcts[index] ?? '0') + '%'}
+              amount={subtract('0', leak.amount)}
+              estimate={p.leaksEstimate}
+            />
+          ))}
+          {received && (
+            <LeakRow
+              leak={{
+                id: 'received',
+                label: p.leaksFundingReceived,
+                meaning: p.leaksFundingReceivedHint,
+                amount: leaks.funding,
+              }}
+              badge="+"
+              amount={leaks.funding}
+              estimate={p.leaksEstimate}
+            />
+          )}
+        </ul>
+      )}
+      {signOf(giveback.amount) === 'positive' && (
+        <div className="mx-4 mb-4 mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 rounded-lg border border-dashed border-line-strong px-3 py-3">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-muted">
+              {p.leaksGivebackTitle}
+            </p>
+            <p className="mt-1 text-sm text-fg">
+              {formatCopy(p.leaksGiveback, {
+                count: giveback.trades,
+                amount: planAmount(giveback.amount),
+                r: planRatio(giveback.r),
+              })}
+            </p>
+            <p className={hint}>{p.leaksGivebackHint}</p>
+          </div>
+          {tradesOf && (
+            <Link to={tradesOf('GIVEBACK')} className="text-xs font-medium">
+              {formatCopy(p.leaksSeeTrades, { count: giveback.trades })}
+            </Link>
+          )}
+        </div>
+      )}
     </section>
+  );
+}
+
+function LeakRow({
+  leak,
+  badge,
+  amount,
+  estimate,
+}: {
+  leak: Leak;
+  badge: string;
+  /** Signed, as it moved the P/L. */
+  amount: string;
+  estimate: string;
+}) {
+  const colour = LEAK_COLOURS[leak.id];
+  return (
+    <li className="grid grid-cols-[2.75rem_minmax(0,1fr)_auto] items-center gap-x-3 border-t border-line px-4 py-3">
+      <span
+        aria-hidden="true"
+        className="flex size-11 items-center justify-center rounded-lg text-xs font-bold"
+        style={{ background: colour.fill, color: colour.ink }}
+      >
+        {badge}
+      </span>
+      <div className="min-w-0">
+        <p className="text-sm font-semibold text-fg">
+          {leak.label}
+          {leak.estimate && (
+            <span className="text-xs font-medium text-warning">
+              {' · ' + estimate}
+            </span>
+          )}
+        </p>
+        <p className="mt-0.5 text-xs text-muted">{leak.meaning}</p>
+      </div>
+      <div className="text-right">
+        <p className="text-sm font-bold">
+          <AmountValue value={amount} />
+        </p>
+        {leak.stats && (
+          <p className="mt-0.5 text-xs text-muted">{leak.stats}</p>
+        )}
+        {leak.link && (
+          <Link
+            to={leak.link.to}
+            className="mt-0.5 inline-block text-xs font-medium"
+          >
+            {leak.link.label}
+          </Link>
+        )}
+      </div>
+    </li>
   );
 }
 
@@ -551,6 +705,7 @@ export function InsightEdgesCard({
 }) {
   const p = useCopy().performance;
   const [dimension, setDimension] = useState<EdgeDimension>('setupScore');
+  const [page, setPage] = useState(1);
   const labels: Record<EdgeDimension, string> = {
     setupScore: p.edgesSetupScore,
     direction: p.edgesDirection,
@@ -580,7 +735,10 @@ export function InsightEdgesCard({
               type="button"
               role="tab"
               aria-selected={dimension === each}
-              onClick={() => setDimension(each)}
+              onClick={() => {
+                setDimension(each);
+                setPage(1);
+              }}
               className={classNames(
                 'h-7 rounded-md px-2.5 text-xs font-semibold',
                 dimension === each
@@ -618,7 +776,7 @@ export function InsightEdgesCard({
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ key, figures }) => {
+            {pageOf(rows, page).map(({ key, figures }) => {
               const few = figures.trades < minTrades;
               return (
                 <tr
@@ -660,6 +818,16 @@ export function InsightEdgesCard({
             })}
           </tbody>
         </table>
+      )}
+      {rows.length > PAGE_SIZE && (
+        <div className="border-t border-line px-4 pb-2">
+          <Pagination
+            page={page}
+            total={rows.length}
+            pageSize={PAGE_SIZE}
+            onChange={setPage}
+          />
+        </div>
       )}
     </section>
   );
