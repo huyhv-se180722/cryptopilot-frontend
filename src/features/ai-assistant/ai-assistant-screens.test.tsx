@@ -1102,7 +1102,7 @@ describe('AI configuration console (SCR-42, UC-50)', () => {
         'paid · Gemini 3.5 Flash-Lite on OpenRouter, used only when all 3 news Gemini keys are unavailable',
       ),
     ).toBeTruthy();
-    expect(screen.getByText('Today 7 of 100 articles')).toBeTruthy();
+    expect(screen.getByText('Today 7 of 100 calls')).toBeTruthy();
     const backup = screen.getByRole('region', {
       name: 'News backup (OpenRouter)',
     });

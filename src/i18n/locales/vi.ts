@@ -4078,7 +4078,7 @@ export const vi: PartialCopy = {
       'Chỉ admin bật hoặc tắt. Tắt: tin tức chỉ dùng các key Gemini miễn phí.',
     newsBackupMissing:
       'AI Service chưa có key OpenRouter nên chưa bật được dự phòng.',
-    newsBackupToday: 'Hôm nay {used}/{limit} bài',
+    newsBackupToday: 'Hôm nay {used}/{limit} lượt',
     newsBackupSpent: 'đã hết lượt, tin tức chỉ dùng key miễn phí đến 00:00',
     newsBackupOn: 'Đã bật dự phòng cho tin tức.',
     newsBackupOff: 'Đã tắt dự phòng cho tin tức.',

@@ -4088,7 +4088,7 @@ export const en = {
       'Only an administrator turns it on or off. Off: news uses the free Gemini keys only.',
     newsBackupMissing:
       'The AI Service has no OpenRouter key, so the backup cannot be turned on.',
-    newsBackupToday: 'Today {used} of {limit} articles',
+    newsBackupToday: 'Today {used} of {limit} calls',
     newsBackupSpent: 'limit reached, news uses the free keys only until 00:00',
     newsBackupOn: 'News backup turned on.',
     newsBackupOff: 'News backup turned off.',
