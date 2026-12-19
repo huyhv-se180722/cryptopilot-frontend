@@ -3,6 +3,7 @@ import { createHttpAiAdminService, createHttpAiService } from './ai';
 import {
   decodeAiAnswerPush,
   decodeAiConfiguration,
+  decodeAiKeyOverview,
   decodeAiMessage,
   decodeAiQuota,
 } from './ai-dto';
@@ -209,5 +210,124 @@ describe('AI configuration adapter (UC-50)', () => {
     expect(activated.calls[0]?.url.pathname).toBe(
       '/api/v1/admin/ai-configurations/v1/activate',
     );
+  });
+});
+
+/** `AiKeyOverviewResponse` of backend `feature/ai-key-usage`, cost as a string. */
+const USAGE = {
+  calls: 3,
+  inputTokens: 1200,
+  outputTokens: 300,
+  cost: '0.00150000',
+};
+const KEY = {
+  id: 'news:x7Lp',
+  group: 'NEWS',
+  last4: 'x7Lp',
+  state: 'RATE_LIMITED',
+  lastUsedAt: '2026-12-18T07:00:00Z',
+  lastErrorAt: '2026-12-18T07:05:00Z',
+  lastError: '429',
+  today: USAGE,
+  total: USAGE,
+};
+const KEY_OVERVIEW = {
+  checkedAt: '2026-12-18T07:32:00Z',
+  serviceReachable: true,
+  openRouter: {
+    key: { ...KEY, id: 'openrouter:ZZZZ', group: 'OPENROUTER', state: 'OK' },
+    totalCredits: '10.00000000',
+    totalUsage: '3.42000000',
+    keyLimit: null,
+    keyLimitRemaining: null,
+    keyLimitReset: null,
+    keyUsageDaily: '0.21000000',
+    keyUsageMonthly: null,
+    keyExpiresAt: null,
+    models: [
+      { model: 'google/gemini-3.5-flash-lite', today: USAGE, total: USAGE },
+    ],
+  },
+  keys: [KEY],
+};
+
+describe('AI key adapter (UC-50)', () => {
+  it('reads the keys, their use and the OpenRouter credit', async () => {
+    const { admin, calls } = setup(KEY_OVERVIEW);
+    const overview = await admin.keys();
+    expect(calls[0]?.url.pathname).toBe('/api/v1/admin/ai-keys');
+    expect(overview.keys[0]).toMatchObject({
+      state: 'RATE_LIMITED',
+      lastError: '429',
+      today: { calls: 3, cost: '0.00150000' },
+    });
+    expect(overview.openRouter?.totalCredits).toBe('10.00000000');
+    expect(overview.openRouter?.keyLimit).toBeNull();
+    expect(overview.openRouter?.models[0]?.model).toBe(
+      'google/gemini-3.5-flash-lite',
+    );
+  });
+
+  it('accepts no OpenRouter key, and refuses an unknown state or a negative count', () => {
+    expect(
+      decodeAiKeyOverview({ ...KEY_OVERVIEW, openRouter: null }).openRouter,
+    ).toBeNull();
+    expect(() =>
+      decodeAiKeyOverview({
+        ...KEY_OVERVIEW,
+        keys: [{ ...KEY, state: 'ASLEEP' }],
+      }),
+    ).toThrow('state');
+    expect(() =>
+      decodeAiKeyOverview({
+        ...KEY_OVERVIEW,
+        keys: [{ ...KEY, today: { ...USAGE, calls: -1 } }],
+      }),
+    ).toThrow('today.calls');
+  });
+
+  it('reads the news backup with its switch, use and key, and none from an older backend', () => {
+    const backup = decodeAiKeyOverview({
+      ...KEY_OVERVIEW,
+      newsBackup: {
+        enabled: true,
+        dailyLimit: 100,
+        usedToday: 7,
+        model: 'google/gemini-3.5-flash-lite',
+        key: { ...KEY, id: 'news_backup:ZZZZ', group: 'NEWS_BACKUP' },
+      },
+    }).newsBackup;
+    expect(backup).toMatchObject({
+      enabled: true,
+      dailyLimit: 100,
+      usedToday: 7,
+      model: 'google/gemini-3.5-flash-lite',
+      key: { id: 'news_backup:ZZZZ', group: 'NEWS_BACKUP' },
+    });
+    expect(
+      decodeAiKeyOverview({
+        ...KEY_OVERVIEW,
+        newsBackup: {
+          enabled: false,
+          dailyLimit: 100,
+          usedToday: 0,
+          model: null,
+          key: null,
+        },
+      }).newsBackup,
+    ).toMatchObject({ model: null, key: null });
+    expect(decodeAiKeyOverview(KEY_OVERVIEW).newsBackup).toBeNull();
+    expect(() =>
+      decodeAiKeyOverview({
+        ...KEY_OVERVIEW,
+        newsBackup: {
+          enabled: 'yes',
+          dailyLimit: 100,
+          usedToday: 0,
+          model: null,
+          key: null,
+        },
+      }),
+    ).toThrow('enabled');
   });
 });

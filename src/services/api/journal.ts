@@ -80,6 +80,7 @@ export function createHttpJournalService(http: HttpClient): JournalService {
         result,
         strategyId,
         lesson,
+        leak,
         page,
         pageSize,
       },
@@ -98,6 +99,7 @@ export function createHttpJournalService(http: HttpClient): JournalService {
       if (result) params.set('result', result);
       if (strategyId) params.set('strategyId', strategyId);
       if (lesson) params.set('lesson', lesson);
+      if (leak) params.set('leak', leak);
       return http.request({
         path: 'journal?' + params.toString(),
         decode: decodeJournalPage,

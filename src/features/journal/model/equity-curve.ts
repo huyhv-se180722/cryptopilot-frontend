@@ -36,3 +36,50 @@ export function equityCurve(
     }),
   ];
 }
+
+/** What the curve comes to: its last value, highest point and deepest fall. */
+export interface CurveSummary {
+  last: Decimal;
+  /** The highest cumulative net P/L above 0, first day reached; null if never above 0. */
+  peak: { day: string; value: Decimal } | null;
+  /**
+   * The deepest drawdown, below 0: its day, the cumulative net P/L that day
+   * and the day of the peak it fell from; null when it never fell.
+   */
+  deepest: {
+    day: string;
+    drawdown: Decimal;
+    cumulative: Decimal;
+    fromDay: string;
+  } | null;
+}
+
+/** Read from the points of {@link equityCurve}, in the same period. */
+export function curveSummary(
+  points: readonly CurvePoint[],
+): CurveSummary | null {
+  const first = points[0];
+  if (!first) return null;
+  let peak: CurveSummary['peak'] = null;
+  let peakDay = first.day;
+  let deepest: CurveSummary['deepest'] = null;
+  for (const point of points) {
+    if (compare(point.drawdown, '0') === 0) peakDay = point.day;
+    if (
+      compare(point.cumulative, '0') > 0 &&
+      (!peak || compare(point.cumulative, peak.value) > 0)
+    )
+      peak = { day: point.day, value: point.cumulative };
+    if (
+      compare(point.drawdown, '0') < 0 &&
+      (!deepest || compare(point.drawdown, deepest.drawdown) < 0)
+    )
+      deepest = {
+        day: point.day,
+        drawdown: point.drawdown,
+        cumulative: point.cumulative,
+        fromDay: peakDay,
+      };
+  }
+  return { last: points.at(-1)!.cumulative, peak, deepest };
+}

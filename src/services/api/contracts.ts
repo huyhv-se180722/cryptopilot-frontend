@@ -34,6 +34,7 @@ import type {
   AiAskResult,
   AiConfiguration,
   AiConfigurationDraft,
+  AiKeyOverview,
   AiConversation,
   AiConversationTopic,
   AiConversationPage,
@@ -87,6 +88,7 @@ import type {
   PerformanceBreakdownRow,
   PerformanceFilter,
   PerformanceInsights,
+  PerformanceLeak,
   PerformanceLessonCode,
   PerformanceReview,
   PerformanceReviewLanguage,
@@ -521,6 +523,8 @@ export interface JournalListRequest {
   strategyId?: string;
   /** Only the closed trades this lesson counts, the period on exit (D-172). */
   lesson?: PerformanceLessonCode;
+  /** Only the closed trades this leak counts, read as a lesson; not with it. */
+  leak?: PerformanceLeak;
   page: number;
   pageSize: number;
 }
@@ -1007,6 +1011,8 @@ export interface AiAdminService {
   create(draft: AiConfigurationDraft): Promise<AiConfiguration>;
   /** Deactivates the previous active version. */
   activate(id: string): Promise<AiConfiguration>;
+  /** The AI Service's keys: state, use today and in total, OpenRouter credit. */
+  keys(signal?: AbortSignal): Promise<AiKeyOverview>;
 }
 /**
  * Packages, orders and the plan held (`/billing/**`, T-066..T-069). A

@@ -6,6 +6,7 @@ import {
   decodeAiConfigurations,
   decodeAiConversation,
   decodeAiConversationPage,
+  decodeAiKeyOverview,
   decodeAiMessagePage,
   decodeAiQuota,
 } from './ai-dto';
@@ -16,6 +17,7 @@ import type { AccountFeed } from './paper-trading';
 export const AI_ANSWER_QUEUE = '/user/queue/ai';
 const CONVERSATIONS = 'ai/conversations';
 const CONFIGURATIONS = 'admin/ai-configurations';
+const KEYS = 'admin/ai-keys';
 
 const withSignal = (signal?: AbortSignal) => (signal ? { signal } : {});
 const id = (value: string) => encodeURIComponent(value);
@@ -122,6 +124,7 @@ export function createPendingAiAdminService(): AiAdminService {
     list: async () => integrationPending(),
     create: async () => integrationPending(),
     activate: async () => integrationPending(),
+    keys: async () => integrationPending(),
   };
 }
 
@@ -152,6 +155,12 @@ export function createHttpAiAdminService(http: HttpClient): AiAdminService {
         path: CONFIGURATIONS + '/' + id(configurationId) + '/activate',
         method: 'POST',
         decode: decodeAiConfiguration,
+      }),
+    keys: (signal) =>
+      http.request({
+        path: KEYS,
+        decode: decodeAiKeyOverview,
+        ...withSignal(signal),
       }),
   };
 }

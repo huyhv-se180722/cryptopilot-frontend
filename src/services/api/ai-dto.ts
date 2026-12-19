@@ -3,6 +3,14 @@ import type {
   AiAskResult,
   AiConfiguration,
   AiConversation,
+  AiKeyGroup,
+  AiKeyOverview,
+  AiKeyState,
+  AiKeyStatus,
+  AiModelUsage,
+  AiNewsBackup,
+  AiOpenRouterStatus,
+  AiUsage,
   AiConversationTopic,
   AiConversationPage,
   AiMessage,
@@ -18,6 +26,8 @@ import {
   instant,
   integer,
   list,
+  nullableDecimal,
+  nullableInstant,
   nullableText,
   oneOf,
   record,
@@ -185,4 +195,100 @@ export function decodeAiConfigurations(
   body: unknown,
 ): readonly AiConfiguration[] {
   return list(body, 'configurations').map(decodeAiConfiguration);
+}
+
+const KEY_GROUPS: readonly AiKeyGroup[] = [
+  'NEWS',
+  'CHAT',
+  'OPENROUTER',
+  'NEWS_BACKUP',
+];
+const KEY_STATES: readonly AiKeyState[] = [
+  'UNUSED',
+  'IN_USE',
+  'OK',
+  'RATE_LIMITED',
+  'REFUSED',
+  'UNKNOWN',
+];
+
+function decodeAiUsage(body: unknown, name: string): AiUsage {
+  const value = record(body, name);
+  return {
+    calls: count(value.calls, name + '.calls'),
+    inputTokens: count(value.inputTokens, name + '.inputTokens'),
+    outputTokens: count(value.outputTokens, name + '.outputTokens'),
+    cost: decimal(value.cost, name + '.cost'),
+  };
+}
+
+function decodeAiKeyStatus(body: unknown): AiKeyStatus {
+  const value = record(body, 'key');
+  return {
+    id: text(value.id, 'id'),
+    group: oneOf(KEY_GROUPS, value.group, 'group'),
+    last4: text(value.last4, 'last4'),
+    state: oneOf(KEY_STATES, value.state, 'state'),
+    lastUsedAt: nullableInstant(value.lastUsedAt, 'lastUsedAt'),
+    lastErrorAt: nullableInstant(value.lastErrorAt, 'lastErrorAt'),
+    lastError: nullableText(value.lastError, 'lastError'),
+    today: decodeAiUsage(value.today, 'today'),
+    total: decodeAiUsage(value.total, 'total'),
+  };
+}
+
+function decodeAiModelUsage(body: unknown): AiModelUsage {
+  const value = record(body, 'model');
+  return {
+    model: text(value.model, 'model'),
+    today: decodeAiUsage(value.today, 'today'),
+    total: decodeAiUsage(value.total, 'total'),
+  };
+}
+
+function decodeAiOpenRouter(body: unknown): AiOpenRouterStatus | null {
+  if (body === null || body === undefined) return null;
+  const value = record(body, 'openRouter');
+  return {
+    key: decodeAiKeyStatus(value.key),
+    totalCredits: nullableDecimal(value.totalCredits, 'totalCredits'),
+    totalUsage: nullableDecimal(value.totalUsage, 'totalUsage'),
+    keyLimit: nullableDecimal(value.keyLimit, 'keyLimit'),
+    keyLimitRemaining: nullableDecimal(
+      value.keyLimitRemaining,
+      'keyLimitRemaining',
+    ),
+    keyLimitReset: nullableText(value.keyLimitReset, 'keyLimitReset'),
+    keyUsageDaily: nullableDecimal(value.keyUsageDaily, 'keyUsageDaily'),
+    keyUsageMonthly: nullableDecimal(value.keyUsageMonthly, 'keyUsageMonthly'),
+    keyExpiresAt: nullableInstant(value.keyExpiresAt, 'keyExpiresAt'),
+    models: list(value.models, 'models').map(decodeAiModelUsage),
+  };
+}
+
+function decodeAiNewsBackup(body: unknown): AiNewsBackup | null {
+  if (body === null || body === undefined) return null;
+  const value = record(body, 'newsBackup');
+  return {
+    enabled: flag(value.enabled, 'enabled'),
+    dailyLimit: integer(value.dailyLimit, 'dailyLimit'),
+    usedToday: integer(value.usedToday, 'usedToday'),
+    model: nullableText(value.model, 'model'),
+    key:
+      value.key === null || value.key === undefined
+        ? null
+        : decodeAiKeyStatus(value.key),
+  };
+}
+
+/** `AiKeyOverviewResponse` of `GET /admin/ai-keys` (UC-50). */
+export function decodeAiKeyOverview(body: unknown): AiKeyOverview {
+  const value = record(body, 'keys');
+  return {
+    checkedAt: instant(value.checkedAt, 'checkedAt'),
+    serviceReachable: flag(value.serviceReachable, 'serviceReachable'),
+    openRouter: decodeAiOpenRouter(value.openRouter),
+    keys: list(value.keys, 'keys').map(decodeAiKeyStatus),
+    newsBackup: decodeAiNewsBackup(value.newsBackup),
+  };
 }
