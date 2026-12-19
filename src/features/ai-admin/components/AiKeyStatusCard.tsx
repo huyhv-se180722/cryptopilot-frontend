@@ -278,6 +278,8 @@ function NewsBackup({
       <Switch
         label={t.newsBackupSwitch}
         description={t.newsBackupSwitchHint}
+        // A paid switch: a click beside it must not turn it on.
+        labelClickable={false}
         checked={backup.enabled}
         // Turning it off always works; on needs an OpenRouter key.
         disabled={pending || (!backup.enabled && missing)}

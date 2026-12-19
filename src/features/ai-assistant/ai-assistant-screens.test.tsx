@@ -1112,6 +1112,14 @@ describe('AI configuration console (SCR-42, UC-50)', () => {
     }) as HTMLInputElement;
     expect(toggle.checked).toBe(false);
 
+    // Only the toggle itself answers: a click on its text or beside it does nothing.
+    await user.click(screen.getByText('Use the backup for news'));
+    await user.click(
+      screen.getByText(/Only an administrator turns it on or off/),
+    );
+    expect(toggle.checked).toBe(false);
+    expect(updates).toEqual([]);
+
     await user.click(toggle);
     expect(await screen.findByText('News backup turned on.')).toBeTruthy();
     await waitFor(() => expect(toggle.checked).toBe(true));
