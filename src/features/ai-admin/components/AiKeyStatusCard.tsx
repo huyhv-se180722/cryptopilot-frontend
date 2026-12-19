@@ -27,7 +27,8 @@ type Copy = ReturnType<typeof useCopy>['aiAdmin'];
 
 const STATE_TONE: Record<AiKeyState, Tone> = {
   UNUSED: 'neutral',
-  OK: 'success',
+  IN_USE: 'success',
+  OK: 'info',
   RATE_LIMITED: 'warning',
   REFUSED: 'danger',
   UNKNOWN: 'neutral',
@@ -394,11 +395,15 @@ function StateBadge({
   withHint?: boolean;
 }) {
   const hint =
-    state === 'RATE_LIMITED'
-      ? t.hintRATE_LIMITED
-      : state === 'REFUSED'
-        ? t.hintREFUSED
-        : null;
+    state === 'IN_USE'
+      ? t.hintIN_USE
+      : state === 'OK'
+        ? t.hintOK
+        : state === 'RATE_LIMITED'
+          ? t.hintRATE_LIMITED
+          : state === 'REFUSED'
+            ? t.hintREFUSED
+            : null;
   return (
     <span className="inline-grid justify-items-start gap-0.5">
       <Badge tone={STATE_TONE[state]} withDot>

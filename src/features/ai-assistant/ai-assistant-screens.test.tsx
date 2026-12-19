@@ -950,7 +950,7 @@ const KEYS: AiKeyOverview = {
     ],
   },
   keys: [
-    geminiKey('news:x7Lp', 'OK', 64, 1912),
+    geminiKey('news:x7Lp', 'IN_USE', 64, 1912),
     geminiKey('news:c4Rn', 'RATE_LIMITED', 50, 1874, '429'),
     geminiKey('news:m2Ve', 'REFUSED', 0, 1240, '403'),
     geminiKey('chat:a1F3', 'UNUSED', 0, 37),
@@ -961,7 +961,7 @@ const KEYS: AiKeyOverview = {
     usedToday: 0,
     model: 'google/gemini-3.5-flash-lite',
     key: {
-      ...geminiKey('news_backup:ZZZZ', 'UNUSED', 0, 0),
+      ...geminiKey('news_backup:ZZZZ', 'OK', 0, 0),
       group: 'NEWS_BACKUP',
     },
   },
@@ -1023,6 +1023,8 @@ describe('AI configuration console (SCR-42, UC-50)', () => {
     const news = screen.getByRole('region', { name: 'Gemini for news' });
     const rows = within(news).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(3);
+    expect(rows[0]?.textContent).toContain('In use');
+    expect(rows[0]?.textContent).toContain('Answered in the last 15 minutes');
     expect(rows[1]?.textContent).toContain('Hit the provider limit');
     expect(rows[1]?.textContent).toContain('Used again once the limit opens');
     expect(rows[1]?.textContent).toMatch(/\d{2}:\d{2} · 429$/);
@@ -1105,7 +1107,7 @@ describe('AI configuration console (SCR-42, UC-50)', () => {
       name: 'News backup (OpenRouter)',
     });
     expect(within(backup).getAllByRole('row')[1]?.textContent).toContain(
-      '…ZZZZNot used yet',
+      '…ZZZZWorkingValid, standing by',
     );
     const toggle = screen.getByRole('switch', {
       name: /^Use the backup for news/,

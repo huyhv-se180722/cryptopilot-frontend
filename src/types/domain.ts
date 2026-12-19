@@ -1708,11 +1708,13 @@ export interface AiConfiguration {
 /** What a key of the AI Service serves (UC-50). */
 export type AiKeyGroup = 'NEWS' | 'CHAT' | 'OPENROUTER' | 'NEWS_BACKUP';
 /**
- * What the last call through a key showed. UNKNOWN: the AI Service could
- * not be asked, so only the counts are known.
+ * What the last call through a key, or its check, showed. IN_USE: it
+ * answered a real call in the last 15 minutes. OK: it works but is standing
+ * by. UNKNOWN: the AI Service could not be asked, so only the counts are
+ * known.
  */
 export type AiKeyState =
-  'UNUSED' | 'OK' | 'RATE_LIMITED' | 'REFUSED' | 'UNKNOWN';
+  'UNUSED' | 'IN_USE' | 'OK' | 'RATE_LIMITED' | 'REFUSED' | 'UNKNOWN';
 /** What a key or a model spent over some days; cost in US dollars. */
 export interface AiUsage {
   calls: number;

@@ -205,6 +205,7 @@ const KEY_GROUPS: readonly AiKeyGroup[] = [
 ];
 const KEY_STATES: readonly AiKeyState[] = [
   'UNUSED',
+  'IN_USE',
   'OK',
   'RATE_LIMITED',
   'REFUSED',
