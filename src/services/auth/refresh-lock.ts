@@ -1,5 +1,6 @@
 /**
- * Runs one session refresh at a time across every tab of the site (D-174).
+ * Runs one call that writes the refresh cookie (refresh, sign-in, sign-out)
+ * at a time across every tab of the site (D-174). Not reentrant.
  *
  * All tabs share the one refresh cookie. Two tabs refreshing at the same
  * moment would both present the same token; the second is a reuse, and the

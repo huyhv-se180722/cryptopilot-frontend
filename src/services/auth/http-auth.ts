@@ -104,6 +104,10 @@ export function createHttpAuthService(
   // One resume at a time in the tab (React's strict mode starts it twice),
   // and across tabs behind `lock`: two refreshes presenting the same cookie
   // would look like reuse to the server, which then ends the session.
+  // Every call that writes the cookie takes `lock`, sign-in and sign-out too:
+  // a late answer to one must not overwrite the cookie another has just set.
+  // Only the call itself is held, never what follows it: reading the profile
+  // may renew the token, which waits for this same lock.
   let resuming: Promise<Session | null> | null = null;
   const signedOutListeners = new Set<() => void>();
   /** This tab's session is no longer the cookie's: leave it, as a sign-out. */
@@ -164,11 +168,16 @@ export function createHttpAuthService(
     }
   }
 
-  /** `POST /auth/refresh` by cookie, waiting out a rate limit: the session may be good. */
+  /**
+   * `POST /auth/refresh` by cookie, waiting out a rate limit: the session may
+   * be good. The lock is free during the wait, so a sign-in is not held up.
+   */
   async function refreshByCookie(): Promise<DecodedSession> {
     for (let waits = 0; ; waits++) {
       try {
-        return await http.request(cookieRequest('refresh', decodeSession));
+        return await lock(() =>
+          http.request(cookieRequest('refresh', decodeSession)),
+        );
       } catch (error) {
         const wait = rateLimitWaitMs(error);
         if (wait === null || waits >= RESUME_WAITS) throw error;
@@ -214,7 +223,7 @@ export function createHttpAuthService(
     if (!store.maybeSignedIn()) return null;
     let decoded: DecodedSession;
     try {
-      decoded = await lock(refreshByCookie);
+      decoded = await refreshByCookie();
     } catch (error) {
       if (isRefused(error)) {
         store.clear();
@@ -234,12 +243,14 @@ export function createHttpAuthService(
       return resuming;
     },
     async login({ email, password, rememberMe }) {
-      const decoded = await http.request(
-        cookieRequest('login', decodeSession, {
-          email: email.trim(),
-          password,
-          rememberMe,
-        }),
+      const decoded = await lock(() =>
+        http.request(
+          cookieRequest('login', decodeSession, {
+            email: email.trim(),
+            password,
+            rememberMe,
+          }),
+        ),
       );
       store.saveEmail(email.trim());
       const session = await openSession(decoded, email.trim());
@@ -252,7 +263,7 @@ export function createHttpAuthService(
       store.clear();
       channel.announce({ kind: 'signed-out' });
       // Ends the session and deletes the cookie; 204 with or without one.
-      await http.request(cookieRequest('logout', () => undefined));
+      await lock(() => http.request(cookieRequest('logout', () => undefined)));
     },
     register: (request) => post('register', request, decodeMessage),
     verifyEmail: (token, signal) =>

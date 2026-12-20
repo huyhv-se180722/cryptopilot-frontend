@@ -296,6 +296,106 @@ describe('HTTP auth adapter', () => {
     expect(locked).toBe(1);
   });
 
+  /** One call at a time, in order, like Web Locks: a nested call never runs. */
+  function queueLock() {
+    let tail: Promise<unknown> = Promise.resolve();
+    const lock: RefreshLock = (run) => {
+      const result = tail.then(run);
+      tail = result.catch(() => undefined);
+      return result;
+    };
+    return lock;
+  }
+
+  it('does not sign in while a renewal of the old cookie is unanswered', async () => {
+    const answered: string[] = [];
+    let answerRefresh = () => {};
+    const { auth, tokens, calls } = setup(
+      {
+        'auth/refresh': () =>
+          new Promise((resolve) => {
+            answerRefresh = () => {
+              answered.push('refresh');
+              resolve(json(200, sessionBody(1)));
+            };
+          }),
+        'auth/login': () => {
+          answered.push('login');
+          return json(200, sessionBody(2));
+        },
+        'me/profile': () => json(200, { email: 'b@b.test', displayName: 'B' }),
+      },
+      { lock: queueLock() },
+    );
+    // Another tab's renewal, as far as the lock can tell.
+    tokens.set(decodeSession(sessionBody(1)).tokens);
+    const renewal = tokens.refresh();
+    const login = auth.login({
+      email: 'b@b.test',
+      password: 'Abcdef12',
+      rememberMe: false,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(calls.map((call) => call.path)).toEqual(['auth/refresh']);
+
+    answerRefresh();
+    await renewal;
+    await login;
+    // The sign-in wrote the cookie last.
+    expect(answered).toEqual(['refresh', 'login']);
+  });
+
+  it('does not sign out while a renewal is unanswered, but leaves at once', async () => {
+    let answerRefresh = () => {};
+    const { auth, tokens, calls } = setup(
+      {
+        'auth/refresh': () =>
+          new Promise((resolve) => {
+            answerRefresh = () => resolve(json(200, sessionBody(1)));
+          }),
+        'auth/logout': () => json(204),
+      },
+      { lock: queueLock() },
+    );
+    tokens.set(decodeSession(sessionBody(1)).tokens);
+    const renewal = tokens.refresh();
+    const logout = auth.logout();
+    expect(tokens.hasTokens()).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(calls.map((call) => call.path)).toEqual(['auth/refresh']);
+
+    answerRefresh();
+    await renewal;
+    await logout;
+    expect(calls.map((call) => call.path)).toEqual([
+      'auth/refresh',
+      'auth/logout',
+    ]);
+    expect(tokens.hasTokens()).toBe(false);
+  });
+
+  it('frees the lock after the sign-in call, so the profile read can renew', async () => {
+    let profileCalls = 0;
+    const { auth } = setup(
+      {
+        'auth/login': () => json(200, sessionBody(1)),
+        'auth/refresh': () => json(200, sessionBody(1)),
+        'me/profile': () =>
+          ++profileCalls === 1
+            ? json(401, { code: 'UNAUTHENTICATED', messageCode: 'MSG44' })
+            : json(200, { email: 'a@a.test', displayName: 'A' }),
+      },
+      { lock: queueLock() },
+    );
+    const session = await auth.login({
+      email: 'a@a.test',
+      password: 'Abcdef12',
+      rememberMe: false,
+    });
+    expect(session.user.displayName).toBe('A');
+    expect(profileCalls).toBe(2);
+  });
+
   it('starts signed out without the MSG44 notice when there is no live cookie', async () => {
     const { auth } = setup({
       'auth/refresh': () =>
