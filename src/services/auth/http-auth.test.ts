@@ -5,6 +5,7 @@ import {
   createRefresher,
   type AuthAnnouncement,
   type AuthChannel,
+  type OnlineSignal,
 } from './http-auth';
 import type { RefreshLock } from './refresh-lock';
 import {
@@ -58,6 +59,7 @@ interface Options {
   store?: SessionStore;
   lock?: RefreshLock;
   channel?: AuthChannel;
+  online?: OnlineSignal;
 }
 
 function setup(routes: Record<string, Route>, options: Options = {}) {
@@ -89,6 +91,7 @@ function setup(routes: Record<string, Route>, options: Options = {}) {
       options.store,
       options.lock,
       options.channel,
+      options.online,
     ),
     tokens,
     calls,
@@ -247,6 +250,121 @@ describe('HTTP auth adapter', () => {
     expect(calls.at(-1)!.init.body).toBeUndefined();
     expect(onCookie(calls.at(-1)!.init)).toBe(true);
     expect(tokens.hasTokens()).toBe(false);
+  });
+
+  describe('a sign-out the server has not heard of', () => {
+    const PROFILE = () => json(200, { email: 'a@b.test', displayName: 'A' });
+    const credentials = { email: 'a@b.test', password: 'x', rememberMe: true };
+    const offline = () => {
+      throw new TypeError('offline');
+    };
+    /** A browser: its storage outlives the pages opened with `page`. */
+    function browser() {
+      const storage = fakeStorage();
+      const page = (routes: Record<string, Route>, options: Options = {}) =>
+        setup(
+          {
+            'auth/login': () => json(200, sessionBody(1)),
+            'auth/refresh': () => json(200, sessionBody(1)),
+            'me/profile': PROFILE,
+            ...routes,
+          },
+          {
+            store: browserSessionStore({
+              local: () => storage,
+              session: fakeStorage,
+            }),
+            ...options,
+          },
+        );
+      return { storage, page };
+    }
+    const paths = (calls: { path: string }[]) => calls.map((c) => c.path);
+
+    it('is sent by the next page, which does not use the cookie again', async () => {
+      const { storage, page } = browser();
+      const first = page({ 'auth/logout': offline });
+      await first.auth.login(credentials);
+      await expect(first.auth.logout()).rejects.toThrow();
+
+      // Even where the kept account is put back by hand.
+      storage.setItem('cp-account', 'a@b.test');
+      const next = page({ 'auth/logout': () => json(204) });
+      expect(await next.auth.restoreSession()).toBeNull();
+      await vi.waitFor(() => expect(storage.getItem('cp-sign-out')).toBeNull());
+      expect(paths(next.calls)).toEqual(['auth/logout']);
+    });
+
+    it('stays pending while the server cannot be reached, without holding the page', async () => {
+      const { storage, page } = browser();
+      storage.setItem('cp-sign-out', '1');
+      const next = page({ 'auth/logout': () => json(503) });
+      expect(await next.auth.restoreSession()).toBeNull();
+      await vi.waitFor(() => expect(next.calls).toHaveLength(1));
+      const unanswered = page({ 'auth/logout': () => new Promise(() => {}) });
+      expect(await unanswered.auth.restoreSession()).toBeNull();
+      expect(storage.getItem('cp-sign-out')).not.toBeNull();
+    });
+
+    it('is sent again when the rate limit has passed', async () => {
+      const { storage, page } = browser();
+      let logouts = 0;
+      const { auth, calls } = page({
+        'auth/logout': () =>
+          ++logouts === 1
+            ? json(429, {
+                code: 'RATE_LIMITED',
+                messageCode: 'MSG50',
+                messageArgs: ['0.01'],
+              })
+            : json(204),
+      });
+      await auth.login(credentials);
+      await expect(auth.logout()).rejects.toMatchObject({ status: 429 });
+      await vi.waitFor(() => expect(storage.getItem('cp-sign-out')).toBeNull());
+      expect(
+        paths(calls).filter((path) => path === 'auth/logout'),
+      ).toHaveLength(2);
+    });
+
+    it('is sent again when the network is back', async () => {
+      const { storage, page } = browser();
+      let back = () => {};
+      let connected = false;
+      const { auth } = page(
+        { 'auth/logout': () => (connected ? json(204) : offline()) },
+        { online: (listener) => (back = listener) },
+      );
+      await auth.login(credentials);
+      await expect(auth.logout()).rejects.toThrow();
+      expect(storage.getItem('cp-sign-out')).not.toBeNull();
+      connected = true;
+      back();
+      await vi.waitFor(() => expect(storage.getItem('cp-sign-out')).toBeNull());
+    });
+
+    it('never ends a session signed in meanwhile', async () => {
+      const { storage, page } = browser();
+      storage.setItem('cp-sign-out', '1');
+      const lock = queueLock();
+      // The sign-in has the lock first; the old sign-out waits behind it.
+      const signIn = page({}, { lock });
+      const other = page({ 'auth/logout': () => json(204) }, { lock });
+      const login = signIn.auth.login(credentials);
+      await other.auth.restoreSession();
+      await login;
+      await lock(() => Promise.resolve());
+      expect(paths(other.calls)).toEqual([]);
+      expect(storage.getItem('cp-sign-out')).toBeNull();
+    });
+
+    it('is dropped when the server refuses it for good', async () => {
+      const { storage, page } = browser();
+      const { auth } = page({ 'auth/logout': () => json(404) });
+      await auth.login(credentials);
+      await expect(auth.logout()).rejects.toThrow();
+      expect(storage.getItem('cp-sign-out')).toBeNull();
+    });
   });
 
   it('resumes a new page from the cookie with one refresh (D-174)', async () => {

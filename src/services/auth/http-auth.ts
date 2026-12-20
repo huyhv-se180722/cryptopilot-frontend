@@ -19,7 +19,7 @@ const AUTH = 'auth/';
  * and read as an `HttpOnly` cookie and never appears in a body.
  */
 const COOKIE_TRANSPORT = { 'X-Session-Transport': 'cookie' } as const;
-/** How many times a resume waits for a new rate-limit window. */
+/** How many times a resume or a sign-out waits for a new rate-limit window. */
 const RESUME_WAITS = 3;
 
 const pause = (ms: number) =>
@@ -68,6 +68,14 @@ export function browserAuthChannel(): AuthChannel {
   };
 }
 
+/** Calls the listener each time the browser is back on the network. */
+export type OnlineSignal = (listener: () => void) => void;
+
+export const browserOnline: OnlineSignal = (listener) => {
+  if (typeof window === 'undefined') return;
+  window.addEventListener('online', listener);
+};
+
 /** A call on the cookie transport: no bearer, the cookie goes with it. */
 function cookieRequest<T>(
   path: string,
@@ -99,6 +107,7 @@ export function createHttpAuthService(
   store: SessionStore = memorySessionStore,
   lock: RefreshLock = noRefreshLock,
   channel: AuthChannel = silentChannel,
+  online: OnlineSignal = () => undefined,
 ): AuthService {
   let current: Session | null = null;
   // One resume at a time in the tab (React's strict mode starts it twice),
@@ -186,6 +195,45 @@ export function createHttpAuthService(
     }
   }
 
+  /**
+   * `POST /auth/logout`: ends the session and deletes the cookie; 204 with or
+   * without one. Once the server has answered for good, nothing is pending.
+   */
+  async function sendSignOut(): Promise<void> {
+    try {
+      await http.request(cookieRequest('logout', () => undefined));
+    } catch (error) {
+      if (!isTransient(error)) store.setSignOutPending(false);
+      throw error;
+    }
+    store.setSignOutPending(false);
+  }
+
+  /**
+   * Sends a sign-out that did not reach the server, waiting out a rate limit
+   * first. Asked again behind the lock whether it is still wanted: a sign-in
+   * meanwhile replaced the cookie, and that session must not be ended.
+   * Still failing, it stays pending for the next page or the network.
+   */
+  async function finishSignOut(firstWait: number | null = null) {
+    let wait = firstWait;
+    for (let waits = 0; waits <= RESUME_WAITS; waits++) {
+      if (wait !== null) await pause(wait);
+      try {
+        await lock(async () => {
+          if (store.signOutPending()) await sendSignOut();
+        });
+        return;
+      } catch (error) {
+        wait = rateLimitWaitMs(error);
+        if (wait === null) return;
+      }
+    }
+  }
+  online(() => {
+    if (store.signOutPending()) void finishSignOut();
+  });
+
   async function openSession(
     decoded: DecodedSession,
     email: string,
@@ -218,8 +266,14 @@ export function createHttpAuthService(
    * failing or limiting the rate: report that restoring failed.
    * A browser that kept no account since its last sign-out holds no
    * session: a guest's page does not call the server at all.
+   * After a sign-out the server has not heard of, the cookie is not used
+   * again: the page is a guest's, and the sign-out is sent behind it.
    */
   async function resume(): Promise<Session | null> {
+    if (store.signOutPending()) {
+      void finishSignOut();
+      return null;
+    }
     if (!store.maybeSignedIn()) return null;
     let decoded: DecodedSession;
     try {
@@ -243,15 +297,18 @@ export function createHttpAuthService(
       return resuming;
     },
     async login({ email, password, rememberMe }) {
-      const decoded = await lock(() =>
-        http.request(
+      const decoded = await lock(async () => {
+        const opened = await http.request(
           cookieRequest('login', decodeSession, {
             email: email.trim(),
             password,
             rememberMe,
           }),
-        ),
-      );
+        );
+        // The cookie is this session's now: an older sign-out must not end it.
+        store.setSignOutPending(false);
+        return opened;
+      });
       store.saveEmail(email.trim());
       const session = await openSession(decoded, email.trim());
       channel.announce({ kind: 'signed-in', account: session.user.id });
@@ -261,9 +318,16 @@ export function createHttpAuthService(
       current = null;
       tokens.clear();
       store.clear();
+      // Kept before the call: the page may be closed before it is answered.
+      store.setSignOutPending(true);
       channel.announce({ kind: 'signed-out' });
-      // Ends the session and deletes the cookie; 204 with or without one.
-      await lock(() => http.request(cookieRequest('logout', () => undefined)));
+      try {
+        await lock(sendSignOut);
+      } catch (error) {
+        const wait = rateLimitWaitMs(error);
+        if (wait !== null) void finishSignOut(wait);
+        throw error;
+      }
     },
     register: (request) => post('register', request, decodeMessage),
     verifyEmail: (token, signal) =>

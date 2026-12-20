@@ -20,7 +20,14 @@ export interface SessionStore {
    */
   maybeSignedIn(): boolean;
   saveEmail(email: string): void;
+  /** Forgets the account. A sign-out still to be sent stays. */
   clear(): void;
+  /**
+   * Whether somebody signed out here and the server has not answered yet:
+   * script cannot delete the cookie, so the session may still be alive in it.
+   */
+  signOutPending(): boolean;
+  setSignOutPending(pending: boolean): void;
 }
 
 /** Keeps nothing and so cannot tell: the server decides (tests, no storage). */
@@ -29,9 +36,13 @@ export const memorySessionStore: SessionStore = {
   maybeSignedIn: () => true,
   saveEmail: () => undefined,
   clear: () => undefined,
+  signOutPending: () => false,
+  setSignOutPending: () => undefined,
 };
 
 const KEY = 'cp-account';
+/** Set while a sign-out waits to reach the server. */
+const SIGN_OUT_KEY = 'cp-sign-out';
 /** D-109's key, which held the refresh token: removed on every start. */
 export const LEGACY_KEY = 'cp-session';
 
@@ -75,5 +86,18 @@ export function browserSessionStore(
     maybeSignedIn: () => read() !== '',
     saveEmail: (email) => quietly(() => storages.local().setItem(KEY, email)),
     clear: () => quietly(() => storages.local().removeItem(KEY)),
+    signOutPending() {
+      try {
+        return storages.local().getItem(SIGN_OUT_KEY) !== null;
+      } catch {
+        return false;
+      }
+    },
+    setSignOutPending: (pending) =>
+      quietly(() =>
+        pending
+          ? storages.local().setItem(SIGN_OUT_KEY, '1')
+          : storages.local().removeItem(SIGN_OUT_KEY),
+      ),
   };
 }
