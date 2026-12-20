@@ -180,13 +180,19 @@ export function createHttpAuthService(
   /**
    * `POST /auth/refresh` by cookie, waiting out a rate limit: the session may
    * be good. The lock is free during the wait, so a sign-in is not held up.
+   * Null when another tab signed out meanwhile, before the call or during it:
+   * that session is not opened again, even if the server has yet to hear.
    */
-  async function refreshByCookie(): Promise<DecodedSession> {
+  async function refreshByCookie(): Promise<DecodedSession | null> {
     for (let waits = 0; ; waits++) {
       try {
-        return await lock(() =>
-          http.request(cookieRequest('refresh', decodeSession)),
-        );
+        return await lock(async () => {
+          if (store.signOutPending()) return null;
+          const renewed = await http.request(
+            cookieRequest('refresh', decodeSession),
+          );
+          return store.signOutPending() ? null : renewed;
+        });
       } catch (error) {
         const wait = rateLimitWaitMs(error);
         if (wait === null || waits >= RESUME_WAITS) throw error;
@@ -275,7 +281,7 @@ export function createHttpAuthService(
       return null;
     }
     if (!store.maybeSignedIn()) return null;
-    let decoded: DecodedSession;
+    let decoded: DecodedSession | null;
     try {
       decoded = await refreshByCookie();
     } catch (error) {
@@ -284,6 +290,10 @@ export function createHttpAuthService(
         return null;
       }
       throw error;
+    }
+    if (!decoded) {
+      void finishSignOut();
+      return null;
     }
     return openSession(decoded, store.readEmail());
   }
@@ -320,9 +330,16 @@ export function createHttpAuthService(
       store.clear();
       // Kept before the call: the page may be closed before it is answered.
       store.setSignOutPending(true);
+      // Storage that keeps nothing cannot tell of a later sign-in: send anyway.
+      const kept = store.signOutPending();
       channel.announce({ kind: 'signed-out' });
       try {
-        await lock(sendSignOut);
+        await lock(async () => {
+          // A sign-in in another tab was answered while this one waited: the
+          // cookie is that session's now, and must not be ended.
+          if (kept && !store.signOutPending()) return;
+          await sendSignOut();
+        });
       } catch (error) {
         const wait = rateLimitWaitMs(error);
         if (wait !== null) void finishSignOut(wait);

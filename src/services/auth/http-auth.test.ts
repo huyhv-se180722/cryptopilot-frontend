@@ -358,6 +358,76 @@ describe('HTTP auth adapter', () => {
       expect(storage.getItem('cp-sign-out')).toBeNull();
     });
 
+    it('never ends a session signed in while the first call waits', async () => {
+      const { storage, page } = browser();
+      const lock = queueLock();
+      const leaving = page({ 'auth/logout': () => json(204) }, { lock });
+      await leaving.auth.login(credentials);
+      const other = page(
+        { 'auth/login': () => json(200, sessionBody(2)) },
+        { lock },
+      );
+      const login = other.auth.login(credentials);
+      await leaving.auth.logout();
+      await login;
+      expect(paths(leaving.calls)).not.toContain('auth/logout');
+      expect(storage.getItem('cp-sign-out')).toBeNull();
+      expect(other.tokens.hasTokens()).toBe(true);
+    });
+
+    it('is sent at once where the browser refuses storage', async () => {
+      const { page } = browser();
+      const blocked = (): Storage => {
+        throw new Error('blocked');
+      };
+      const { auth, calls } = page(
+        { 'auth/logout': () => json(204) },
+        { store: browserSessionStore({ local: blocked, session: blocked }) },
+      );
+      await auth.login(credentials);
+      await auth.logout();
+      expect(paths(calls)).toContain('auth/logout');
+    });
+
+    it('keeps a page waiting for the rate limit from opening the session again', async () => {
+      const { storage, page } = browser();
+      storage.setItem('cp-account', 'a@b.test');
+      let refreshes = 0;
+      const { auth, tokens } = page({
+        'auth/refresh': () => {
+          refreshes++;
+          // Another tab signs out during the wait, and is not heard.
+          storage.setItem('cp-sign-out', '1');
+          return json(429, {
+            code: 'RATE_LIMITED',
+            messageCode: 'MSG50',
+            messageArgs: ['0.01'],
+          });
+        },
+        'auth/logout': offline,
+      });
+      expect(await auth.restoreSession()).toBeNull();
+      expect(refreshes).toBe(1);
+      expect(tokens.hasTokens()).toBe(false);
+    });
+
+    it('keeps a page whose refresh is under way from opening the session', async () => {
+      const { storage, page } = browser();
+      storage.setItem('cp-account', 'a@b.test');
+      const { auth, tokens, calls } = page({
+        'auth/refresh': () => {
+          storage.setItem('cp-sign-out', '1');
+          return json(200, sessionBody(1));
+        },
+        'auth/logout': () => json(204),
+      });
+      expect(await auth.restoreSession()).toBeNull();
+      expect(tokens.hasTokens()).toBe(false);
+      // The renewed cookie is ended too.
+      await vi.waitFor(() => expect(storage.getItem('cp-sign-out')).toBeNull());
+      expect(paths(calls)).toEqual(['auth/refresh', 'auth/logout']);
+    });
+
     it('is dropped when the server refuses it for good', async () => {
       const { storage, page } = browser();
       const { auth } = page({ 'auth/logout': () => json(404) });
