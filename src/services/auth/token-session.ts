@@ -1,11 +1,33 @@
 import { isRefused } from '../api/errors';
-import { memorySessionStore, type SessionStore } from './session-store';
+import { subjectOf } from './auth-dto';
+import { noRefreshLock, type RefreshLock } from './refresh-lock';
 
-/** Tokens of one sign-in, as the backend issues them (TECHNICAL_DESIGN 7.15). */
+/** The token's account, or null for a token this client cannot read. */
+export function accountOf(accessToken: string): string | null {
+  try {
+    return subjectOf(accessToken);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether two access tokens name the same account. A token that cannot be
+ * read proves nothing either way and is not treated as a switch.
+ */
+function sameAccount(held: string, renewed: string): boolean {
+  const before = accountOf(held);
+  const after = accountOf(renewed);
+  return before === null || after === null || before === after;
+}
+
+/**
+ * What the client holds of one sign-in. The refresh token itself is not
+ * here: it travels only in the backend's `HttpOnly` cookie (D-174).
+ */
 export interface TokenPair {
   accessToken: string;
   accessTokenExpiresAt: string;
-  refreshToken: string;
   refreshTokenExpiresAt: string;
 }
 
@@ -28,30 +50,26 @@ const browserTimers: Timers = {
 export const REFRESH_LEAD_MS = 60_000;
 
 /**
- * Holds the tokens of the current session in memory, and hands the refresh
- * token to `store` on every sign-in and rotation so a reload can resume
- * (D-109: the tab's sessionStorage; the access token is never stored).
- * Refresh is single-flight: presenting a refresh token twice makes the
- * server revoke the session.
+ * Holds the access token of the current session in memory and renews it
+ * through the refresh cookie. Refresh is single-flight in the tab and, behind
+ * `lock`, one at a time across tabs: presenting a refresh token twice makes
+ * the server revoke the session (TECHNICAL_DESIGN 7.15).
  */
 export class TokenSession {
   private tokens: TokenPair | null = null;
   private refreshing: Promise<RefreshOutcome> | null = null;
   private timer: unknown;
   private readonly endedListeners = new Set<() => void>();
+  private readonly switchedListeners = new Set<() => void>();
 
   constructor(
-    private readonly renew: (refreshToken: string) => Promise<TokenPair>,
+    private readonly renew: () => Promise<TokenPair>,
     private readonly timers: Timers = browserTimers,
-    private readonly store: SessionStore = memorySessionStore,
+    private readonly lock: RefreshLock = noRefreshLock,
   ) {}
 
   accessToken(): string | null {
     return this.tokens?.accessToken ?? null;
-  }
-
-  refreshToken(): string | null {
-    return this.tokens?.refreshToken ?? null;
   }
 
   hasTokens(): boolean {
@@ -71,10 +89,9 @@ export class TokenSession {
     return (await this.refresh()) === 'renewed' ? this.accessToken() : null;
   }
 
-  /** Store a new pair (sign-in or rotation) and schedule the next renewal. */
+  /** Keep a new access token (sign-in or rotation) and schedule the next renewal. */
   set(pair: TokenPair): void {
     this.tokens = pair;
-    this.store.saveTokens(pair.refreshToken, pair.refreshTokenExpiresAt);
     this.schedule();
   }
 
@@ -84,11 +101,19 @@ export class TokenSession {
    * fails or limits the rate keeps it.
    */
   refresh(): Promise<RefreshOutcome> {
-    const current = this.tokens;
-    if (!current) return Promise.resolve('ended');
-    this.refreshing ??= this.renew(current.refreshToken)
+    if (!this.tokens) return Promise.resolve('ended');
+    this.refreshing ??= this.lock(() => this.renew())
       .then(
         (pair): RefreshOutcome => {
+          // Signed out while the refresh waited: do not come back.
+          if (!this.tokens) return 'ended';
+          // Every tab shares the one cookie: after a sign-in in another tab
+          // it renews that tab's account. This tab must not go on as it.
+          if (!sameAccount(this.tokens.accessToken, pair.accessToken)) {
+            this.clear();
+            this.switchedListeners.forEach((listener) => listener());
+            return 'ended';
+          }
           this.set(pair);
           return 'renewed';
         },
@@ -104,10 +129,9 @@ export class TokenSession {
     return this.refreshing;
   }
 
-  /** Local sign-out: forget the tokens without reporting an expiry. */
+  /** Local sign-out: forget the access token without reporting an expiry. */
   clear(): void {
     this.tokens = null;
-    this.store.clear();
     this.cancelTimer();
   }
 
@@ -122,6 +146,17 @@ export class TokenSession {
     this.endedListeners.add(listener);
     return () => {
       this.endedListeners.delete(listener);
+    };
+  }
+
+  /**
+   * A renewal came back for another account (signed in in another tab):
+   * the tokens are already forgotten. Not an expiry, so no MSG44.
+   */
+  onAccountSwitched(listener: () => void): () => void {
+    this.switchedListeners.add(listener);
+    return () => {
+      this.switchedListeners.delete(listener);
     };
   }
 
