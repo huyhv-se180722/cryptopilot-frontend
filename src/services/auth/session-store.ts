@@ -1,80 +1,103 @@
 /**
- * What a tab keeps to sign the Trader in again after a reload (D-109,
- * ADR-021): the refresh token, its expiry and the signed-in email (an
- * Admin has no profile endpoint to read it back). The access token is
- * never stored.
+ * What the browser keeps about a sign-in (D-174, replacing D-109): only the
+ * signed-in email, because an Admin has no profile endpoint to read it back.
+ * No token is ever stored: the refresh token lives in the backend's
+ * `HttpOnly` cookie, out of reach of script, and the access token in memory.
+ *
+ * The email is kept in `localStorage`, which every tab of the site shares,
+ * as the cookie is shared: a new tab names the account like the one it
+ * came from. It is also the hint that a session may exist, so a guest's page
+ * does not ask the server to renew a session it never had. A session
+ * without Remember me ends with the browser while the email stays; the next
+ * start then asks once, is refused, and forgets it.
  */
-export interface SavedSession {
-  refreshToken: string;
-  refreshTokenExpiresAt: string;
-  email: string;
-}
-
 export interface SessionStore {
-  read(): SavedSession | null;
-  /** On sign-in and on every rotation. */
-  saveTokens(refreshToken: string, refreshTokenExpiresAt: string): void;
+  readEmail(): string;
+  /**
+   * False only when the browser certainly holds no session: nothing has
+   * been kept since the last sign-out. Storage that cannot be read says
+   * true, so the server decides.
+   */
+  maybeSignedIn(): boolean;
   saveEmail(email: string): void;
+  /** Forgets the account. A sign-out still to be sent stays. */
   clear(): void;
+  /**
+   * Whether somebody signed out here and the server has not answered yet:
+   * script cannot delete the cookie, so the session may still be alive in it.
+   */
+  signOutPending(): boolean;
+  setSignOutPending(pending: boolean): void;
 }
 
-/** Keeps nothing: the session lasts as long as the page (tests, no storage). */
+/** Keeps nothing and so cannot tell: the server decides (tests, no storage). */
 export const memorySessionStore: SessionStore = {
-  read: () => null,
-  saveTokens: () => undefined,
+  readEmail: () => '',
+  maybeSignedIn: () => true,
   saveEmail: () => undefined,
   clear: () => undefined,
+  signOutPending: () => false,
+  setSignOutPending: () => undefined,
 };
 
-const KEY = 'cp-session';
+const KEY = 'cp-account';
+/** Set while a sign-out waits to reach the server. */
+const SIGN_OUT_KEY = 'cp-sign-out';
+/** D-109's key, which held the refresh token: removed on every start. */
+export const LEGACY_KEY = 'cp-session';
 
-function isSaved(value: unknown): value is SavedSession {
-  if (typeof value !== 'object' || value === null) return false;
-  const record = value as Record<string, unknown>;
-  return (
-    typeof record.refreshToken === 'string' &&
-    record.refreshToken !== '' &&
-    typeof record.refreshTokenExpiresAt === 'string' &&
-    typeof record.email === 'string'
-  );
+export interface Storages {
+  local: () => Storage;
+  /** Read only to remove what earlier versions kept per tab. */
+  session: () => Storage;
 }
 
-/**
- * The tab's `sessionStorage`, never `localStorage` (D-109). Storage that
- * throws (private window, blocked site data) keeps nothing, so the session
- * then lasts as long as the page, as before.
- */
+const browserStorages: Storages = {
+  local: () => window.localStorage,
+  session: () => window.sessionStorage,
+};
+
+/** Storage that throws (private window, blocked site data) keeps nothing. */
+function quietly(action: () => void): void {
+  try {
+    action();
+  } catch {
+    // Not kept: the top bar then names the account by what the server says.
+  }
+}
+
 export function browserSessionStore(
-  storage: () => Storage = () => window.sessionStorage,
+  storages: Storages = browserStorages,
 ): SessionStore {
-  const read = (): SavedSession | null => {
+  // Earlier versions: D-109's token, and the email a tab once kept alone.
+  quietly(() => storages.local().removeItem(LEGACY_KEY));
+  quietly(() => storages.session().removeItem(LEGACY_KEY));
+  quietly(() => storages.session().removeItem(KEY));
+  /** The kept email, '' when none, null when storage cannot be read. */
+  const read = (): string | null => {
     try {
-      const raw = storage().getItem(KEY);
-      const value: unknown = raw ? JSON.parse(raw) : null;
-      return isSaved(value) ? value : null;
+      return storages.local().getItem(KEY) ?? '';
     } catch {
       return null;
     }
   };
-  const write = (patch: Partial<SavedSession>) => {
-    try {
-      const next = { email: '', ...read(), ...patch };
-      if (isSaved(next)) storage().setItem(KEY, JSON.stringify(next));
-    } catch {
-      // Not kept; the session still works until the page closes.
-    }
-  };
   return {
-    read,
-    saveTokens: (refreshToken, refreshTokenExpiresAt) =>
-      write({ refreshToken, refreshTokenExpiresAt }),
-    saveEmail: (email) => write({ email }),
-    clear: () => {
+    readEmail: () => read() ?? '',
+    maybeSignedIn: () => read() !== '',
+    saveEmail: (email) => quietly(() => storages.local().setItem(KEY, email)),
+    clear: () => quietly(() => storages.local().removeItem(KEY)),
+    signOutPending() {
       try {
-        storage().removeItem(KEY);
+        return storages.local().getItem(SIGN_OUT_KEY) !== null;
       } catch {
-        // Nothing kept.
+        return false;
       }
     },
+    setSignOutPending: (pending) =>
+      quietly(() =>
+        pending
+          ? storages.local().setItem(SIGN_OUT_KEY, '1')
+          : storages.local().removeItem(SIGN_OUT_KEY),
+      ),
   };
 }
